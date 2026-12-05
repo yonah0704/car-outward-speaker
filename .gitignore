@@ -1,0 +1,17 @@
+# 构建产物
+build/
+out/
+
+# 本地签名密钥（切勿提交）
+keystore.jks
+*.jks
+*.keystore
+
+# 录音 / 测试落盘数据
+*.pcm
+*.raw
+rec_in.pcm
+rec_out.pcm
+
+# 系统文件
+.DS_Store

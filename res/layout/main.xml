@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="#1C1E21"
+    android:padding="12dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="车外喊话"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:textColor="#FFFFFF"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="就绪 · 按住下方按钮开始说话"
+        android:textSize="15sp"
+        android:textColor="#B0B3B8"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:layout_marginBottom="20dp" />
+
+    <!-- 车机横屏可用高度仅约 979px（状态栏占顶部 101px），按钮必须横向排列 -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <Button
+            android:id="@+id/btnTalk"
+            android:layout_width="300dp"
+            android:layout_height="80dp"
+            android:text="按住说话"
+            android:textSize="22sp"
+            android:background="#2196F3"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnPreset"
+            android:layout_width="250dp"
+            android:layout_height="80dp"
+            android:text="播放预设音"
+            android:textSize="20sp"
+            android:layout_marginLeft="18dp"
+            android:background="#42474E"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="按住开始说话 · 约 1 秒后车外同步播放 · 松开即停"
+        android:textSize="12sp"
+        android:textColor="#80848A"
+        android:layout_marginTop="18dp" />
+
+</LinearLayout>

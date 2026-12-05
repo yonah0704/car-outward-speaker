@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用图标前景：麦克风 + 两侧扩音声波。
+     108dp 画布，主体控制在中心 66dp 安全区内（adaptive icon 会被 launcher 裁成圆/圆角方）。
+     青色沿用悬浮球 #35E0C4，白青色声波表示"声音向外扩散"。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 麦克风头 -->
+    <path
+        android:fillColor="#35E0C4"
+        android:pathData="M54,26c-5.5,0 -10,4.5 -10,10v9c0,5.5 4.5,10 10,10s10,-4.5 10,-10v-9c0,-5.5 -4.5,-10 -10,-10z" />
+    <!-- 麦克风托架（U 形） -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#35E0C4"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M36,46c0,9.9 8.1,18 18,18s18,-8.1 18,-18" />
+    <!-- 立杆 + 底座 -->
+    <path
+        android:fillColor="#35E0C4"
+        android:pathData="M52,62h4v16h-4zM42,78h24v4H42z" />
+    <!-- 内侧扩音声波 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#A9FFF0"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M33,40c-2.5,3.5 -2.5,9.5 0,13M75,40c2.5,3.5 2.5,9.5 0,13" />
+    <!-- 外侧扩音声波 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#35E0C4"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M26,34c-4.5,6 -4.5,16 0,22M82,34c4.5,6 4.5,16 0,22" />
+</vector>

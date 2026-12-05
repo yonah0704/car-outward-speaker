@@ -1,0 +1,492 @@
+/*
+ * 页面 ↔ 原生 契约一致性自检（纯 Node）。
+ *
+ * 目的：界面是从资料库搬来的，它随时可能再更新。原生漏实现一个接口、
+ * 或 state 少给一个字段，装到车上才发现的话排查成本极高——这里静态比对，
+ * 页面新增了 /api/xxx 或新读了 st.yyy，构建前就报出来。
+ */
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(ROOT, "assets/ui/index.html"), "utf8");
+const host = fs.readFileSync(path.join(ROOT, "src/com/car/talk/TalkHost.java"), "utf8");
+const bridge = fs.readFileSync(path.join(ROOT, "assets/ui/bridge.js"), "utf8");
+const dsp = fs.readFileSync(path.join(ROOT, "src/com/car/talk/StreamDsp.java"), "utf8");
+const wav = fs.readFileSync(path.join(ROOT, "src/com/car/talk/WavUtil.java"), "utf8");
+const ball = fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8");
+const ballSvc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/FloatBallService.java"), "utf8");
+const padKeys = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeys.java"), "utf8");
+const padCatch = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8");
+const board = fs.readFileSync(path.join(ROOT, "src/com/car/talk/BoardActivity.java"), "utf8");
+const manifest = fs.readFileSync(path.join(ROOT, "AndroidManifest.xml"), "utf8");
+
+let pass = 0, fail = 0;
+const check = (ok, name, detail) => {
+  if (ok) { pass++; console.log("[PASS] " + name + (detail ? " — " + detail : "")); }
+  else { fail++; console.log("[FAIL] " + name + (detail ? " — " + detail : "")); }
+};
+
+/* ---------- 1. 接口集合一致 ---------- */
+const pageApis = new Set();
+(html.match(/["']\/api\/[a-z/]+["']/g) || []).forEach(s => pageApis.add(s.replace(/["']/g, "")));
+
+const nativeApis = new Set();
+(host.match(/"\/api\/[a-z/]+"/g) || []).forEach(s => nativeApis.add(s.replace(/"/g, "")));
+
+const missing = [...pageApis].filter(a => !nativeApis.has(a));
+check(missing.length === 0, "页面调用的每个 /api 原生都实现了",
+  missing.length ? "缺: " + missing.join(", ") : [...pageApis].sort().join(" "));
+
+/* ---------- 2. state 字段覆盖 ---------- */
+const stateBlock = html.slice(html.indexOf("function renderState"), html.indexOf("function renderLastRun"));
+const used = new Set();
+(stateBlock.match(/\bst\.[a-zA-Z_]+/g) || []).forEach(s => used.add(s.slice(3)));
+
+const stateFn = host.slice(host.indexOf("private JSONObject stateJson"), host.indexOf("// 整段播放"));
+const provided = new Set();
+(stateFn.match(/o\.put\("([a-zA-Z_]+)"/g) || []).forEach(s => provided.add(s.match(/"([a-zA-Z_]+)"/)[1]));
+
+const lack = [...used].filter(k => !provided.has(k));
+check(lack.length === 0, "renderState 读的字段原生都给了",
+  lack.length ? "缺: " + lack.join(", ") : [...used].sort().join(" "));
+
+/* ---------- 3. 嵌套对象字段（settings / avas / upload / last_run） ---------- */
+const nested = [
+  ["settings", ["ball", "autostart", "theme", "mode"]],
+  ["avas", ["suppressed"]],
+  ["upload", ["on", "url", "port", "count", "qr", "reason"]],
+  ["last_run", ["label", "checksum", "ms"]],
+];
+nested.forEach(([obj, keys]) => {
+  const bad = keys.filter(k => !new RegExp("\\." + "put\\(\"" + k + "\"").test(stateFn)
+                            && !stateFn.includes('"' + k + '"'));
+  check(bad.length === 0, "state." + obj + " 字段齐全", bad.length ? "缺: " + bad.join(",") : keys.join("/"));
+});
+
+/* ---------- 4. 槽位数量三方一致（页面 / 数据层 / 状态数组长度） ---------- */
+const libSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/SoundLib.java"), "utf8");
+const slotPage = html.match(/SLOT_N\s*=\s*(\d+)/);
+const slotJava = libSrc.match(/SLOTS\s*=\s*(\d+)/);
+check(slotPage && slotJava && +slotPage[1] === +slotJava[1],
+  "页面 SLOT_N 与 SoundLib.SLOTS 一致",
+  "页面=" + (slotPage ? slotPage[1] : "?") + " 原生=" + (slotJava ? slotJava[1] : "?"));
+check(/slotsJson/.test(host) && /o\.put\("slots"/.test(host), "state.slots 由 slotsJson 提供");
+
+/* 音效格渲染必须同时读 slots 与 lib：只读 slots 拿不到名字和时长 */
+const tileRender = html.slice(html.indexOf("function renderLibrary"), html.indexOf("function paintSel"));
+check(/S\.slots\.join/.test(tileRender) && /soundOf\(S\.slots\[i\]\)/.test(tileRender),
+  "九格渲染同时依赖 slots 与 lib");
+check(/SLOT_N/.test(tileRender), "九格按 SLOT_N 循环，不随库大小变化");
+
+/* ---------- 5. 加载顺序与离线资源 ---------- */
+const bridgeAt = html.indexOf('src="bridge.js"');
+const mainScriptAt = html.indexOf("const S = { sel:");
+check(bridgeAt > 0 && bridgeAt < mainScriptAt, "bridge.js 在页面主体脚本之前加载",
+  "bridge@" + bridgeAt + " < main@" + mainScriptAt);
+check(!html.includes("page_comm/inject.js"), "已移除离线不存在的 inject.js");
+check(bridge.includes("window.Native = true"), "bridge 设置 window.Native，页面走 APK 分支");
+check(/<meta[^>]+viewport/.test(html), "保留 viewport（车机按 2736×980 命中超宽布局）");
+
+/* ---------- 6. 流式三段与页面参数一致 ---------- */
+check(html.includes('post("/api/talk/chunk"'), "页面每片立即推送（不等松手）");
+check(/MAX_INFLIGHT\s*=\s*4/.test(html), "页面在途分片上限 4（背压，2 在车机上会误丢片）");
+check(/r\.pieces < 2/.test(html), "前两片都用短片长（首片后不留 600ms 空白）");
+check(/REC汇总/.test(html), "收尾时上报采集时长与送出音频时长的差值（丢音频可量化）");
+check(/createScriptProcessor\(4096/.test(html), "采集缓冲 4096 帧（2048 在车机上会丢回调）");
+check(/REC_RATE\s*=\s*16000/.test(html), "页面按 16 kHz 编码");
+/* 实车验证：wave 收 16kHz 车外无声、8kHz 清晰。原生整段音源与推流均固定 8kHz，
+   TalkHost 把页面 16kHz 分片重采样到 STREAM_RATE 后再推，属预期契约。 */
+const rateMatch = host.match(/public static final int RATE\s*=\s*(\d+)/);
+const liveRateMatch = (fs.readFileSync(path.join(ROOT, "src/com/car/talk/LiveTalk.java"), "utf8"))
+    .match(/SAMPLE_RATE\s*=\s*(\d+)/);
+check(rateMatch && +rateMatch[1] === 8000, "原生整段音源按 8 kHz 生成（实车 wave 只出 8 kHz）");
+check(liveRateMatch && +liveRateMatch[1] === 8000, "推流采样率 8 kHz（页面 16k 重采样下来）");
+
+/* ---------- 7. 分片字节数与页面 CHUNK_MS 对齐 ----------
+   片长必须是车外 wave 缓冲周期的整数倍。周期由播放命令的 `-f 768` 决定 = 48ms；
+   不传 -f 时 wave 默认按 904ms 一个 frag 配设备，任何短于它的分片都会被静音补满，
+   播放吞吐掉到推流的 43%，队列只能丢片 → 车外断续失真。 */
+const liveSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/LiveTalk.java"), "utf8");
+const qnxSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/QnxClient.java"), "utf8");
+const m = html.match(/CHUNK_MS\s*=\s*(\d+)/);
+const chunkMs = m ? +m[1] : 0;
+const mL = html.match(/CHUNK_MS_LONG\s*=\s*(\d+)/);
+const chunkLong = mL ? +mL[1] : 0;
+check(chunkMs > 0 && chunkMs % 48 === 0,
+      "首片 " + chunkMs + "ms（须为 48ms 周期整数倍，短才起播快）");
+check(chunkLong > chunkMs && chunkLong % 48 === 0,
+      "后续片 " + chunkLong + "ms（须为 48ms 周期整数倍，长才摊薄 wave 启停空洞）");
+const liveChunk = liveSrc.match(/int CHUNK_MS\s*=\s*(\d+)/);
+check(liveChunk && +liveChunk[1] === chunkLong,
+      "原生 CHUNK_MS 取最长片",
+      "原生=" + (liveChunk ? liveChunk[1] : "?") + "ms 页面长片=" + chunkLong + "ms");
+check(/-f 768/.test(qnxSrc) && /WAVE_ARGS/.test(liveSrc),
+      "播放命令带 -f 768（把 wave 默认 904ms 缓冲周期压到 48ms）");
+
+/* ---------- 7b. 无缝排程：两条播放连接 + 后台 wave ----------
+   逐片串行时每片要等 wave 退出（音频 + 约 55ms 启停），播放吞吐永远低于推流节拍，
+   队列只能丢片 → 车外断续、听起来还像重复。改成后台启动 + 按音频时长推进时间表。 */
+check(/buildPlayCommandBg/.test(liveSrc) && /& echo CT/.test(liveSrc),
+      "无缝排程用后台 wave（命令立即返回，才能提前下发下一条）");
+check(/QnxClient pl2/.test(liveSrc) && /boolean seamless/.test(liveSrc),
+      "两条播放连接轮转（每条 1920ms 才复用一次，长于一次 wave 实际占用）");
+const launchFn = liveSrc.match(/private void launch\(Piece p\)[\s\S]{0,2200}?nextLaunchAt = sentAt \+ p\.durMs/);
+check(!!launchFn, "时间表按本片真实音频时长推进并按真实发出时刻重新锚定（首片 480 / 后续 960）");
+check(/nextLaunchTime\(lastLaunchAt, lastDurMs, arriveAt\)/.test(liveSrc)
+      && /long earliest = lastSentAt \+ lastDurMs/.test(liveSrc),
+      "播放命令有硬下限：相邻片间隔不小于上一片音频时长（不重叠）");
+
+/* ---------- 8. 页面 body 经 JSON.stringify 后必须被原生拆包 ----------
+   页面的 post() 是 fetch(url, {body: JSON.stringify(obj)})，桥把它放进 body.text。
+   原生若不拆这一层，所有参数都是空值：分片永远「空音频」、开关永远不生效、
+   预设音永远回到默认。这个 bug 曾让整条实时链路一片都推不出去，务必锁住。 */
+check(/JSON\.stringify\(body/.test(html), "页面 post 把 body 序列化成字符串");
+check(host.includes('body.has("text")') && host.includes("new JSONObject(body.optString(\"text\"))"),
+      "原生把 body.text 拆回参数对象");
+check(/PAGE_RATE\s*=\s*16000/.test(host), "页面采集率单独记 PAGE_RATE，不与会话常量混用");
+check(/resample\(f\.pcm,\s*PAGE_RATE,\s*STREAM_RATE\)/.test(host),
+      "分片按 PAGE_RATE→STREAM_RATE 降采样（否则 16k 数据被贴上 8k 头，慢放低沉）");
+
+/* ---------- 9. 车机触屏观感 + 九格长按改绑（2026-11-29 用户实车反馈） ---------- */
+check(/-webkit-tap-highlight-color:transparent/.test(html)
+      && /\.bigbtn\{[^}]*outline:none/.test(html),
+      "关掉车机 WebView 点按蓝色高亮框与 focus outline");
+check(/holdTimer = setTimeout\(\(\) => \{ holdFired = true; openPick\(idx\); \}, 500\)/.test(html)
+      && /if \(holdFired\) \{ holdFired = false; return; \}/.test(html),
+      "九格长按 500ms 打开选择器改绑，且吞掉随后的 click");
+check(/长按已设定的格子可更换或清空/.test(html),
+      "界面上有可见的长按改绑提示（触屏没有 tooltip）");
+check(/paintSel\(\);\s*play\(S\.sel\);\s*\/\/ 整格就是播放键/.test(tileRender)
+      && /\.mini-play\{[^}]*pointer-events:none/.test(html),
+      "点九格任意位置即外放，▶ 退化为提示图标不再单独拦截点击");
+
+/* ---------- 10. 环路增益控制 + 会话 PCM 诊断（2026-11-29 第十二轮） ----------
+   真人「重复的回音」的根因：AGC 的高增益区间几乎只作用于 -24dB 的回声，
+   把它拉回接近满幅 = 第二遍清晰可闻。AEC 相减在实车整场 rho=0.00，靠不住。 */
+check(/private static final double AGC_MAX = 3\.0;/.test(dsp),
+      "AGC 增益上限锁在 3 倍（0.063×3=0.19，回声每圈衰减 14dB）");
+check(/public static volatile boolean ECHO_TAIL_ON = true;/.test(dsp)
+      && /boolean echoTail = ECHO_TAIL_ON && !muteEcho && prevFrameRms > 0/.test(dsp)
+      && /double cap = \(muteEcho \|\| echoTail\) \? 1\.0 : AGC_MAX;/.test(dsp),
+      "无起音弱帧(回声尾巴)锁 AGC 增益，且留实车 A/B 开关");
+check(/private static final double GATE_ECHO = 0\.02;/.test(dsp),
+      "静音段残留回声门底压到 -34dB");
+check(/dumpRec\(\)/.test(host) && /rec_in\.pcm/.test(host) && /rec_out\.pcm/.test(host),
+      "每次会话落盘输入/输出 PCM，供 adb pull 离线量真实回声延迟与耦合");
+
+/* ---------- 11. 音质：频响拉平 + 两级重采样抗混叠（2026-11-29 第十四轮） ----------
+   实车落盘 PCM：0-200Hz 被砍 -25.7dB、850Hz 被抬 +7.5dB，整条频响是 55dB 斜坡；
+   车机 Chromium 66 忽略 AudioContext 的 sampleRate，页面 48k→16k、原生 16k→8k
+   两级纯线性插值又把高频整段折叠进通带 —— 两者叠加就是「不清晰、像吞了频段」。 */
+check(/private static final double HP_FC = 280\.0;/.test(dsp)
+      && /private static final double BODY_GAIN_DB = 2\.0;/.test(dsp)
+      && /private static final double NOTCH_GAIN_DB = -6\.0;/.test(dsp)
+      && /private static final double PRES_GAIN_DB = 1\.0;/.test(dsp),
+      "频响拉平参数锁定（挡住为「加厚」把 850Hz 调回 +8dB / 高通调回 380）");
+check(/if \(from > to\) \{/.test(host)
+      && /double fc = to \* 0\.45;/.test(host)
+      && /double w = 2 \* Math\.PI \* fc \/ from;/.test(host)
+      && /double z1 = 0, z2 = 0, z1b = 0, z2b = 0;/.test(host),
+      "原生 16k→8k 降采样前两级抗混叠低通（-36dB，1kHz 通带无损）");
+check(/function lpF32\(/.test(html)
+      && /if \(from > to\) f32 = lpF32\(f32, from, to \* 0\.45\);/.test(html)
+      && /let z1 = 0, z2 = 0, z1b = 0, z2b = 0;/.test(html),
+      "页面 48k→16k 降采样前也两级抗混叠低通");
+
+/* ---------- 车外音量：三条播放链共用单一数据源 ---------- */
+check(/public static volatile int volumeLevel = VOLUME_DEFAULT/.test(wav)
+      && /VOLUME_DEFAULT = 7/.test(wav) && /VOLUME_MAX_GAIN = 8\.0/.test(wav),
+      "音量档位只有 WavUtil.volumeLevel 一个数据源，默认 7 档 / 最大线性增益 8.0");
+check(!/private volatile int volumeLevel/.test(host),
+      "TalkHost 不再自存一份档位（避免「存了 sp、播放链却没读」的断链）");
+check(/WavUtil\.volumeLevel = Math\.max\(0, Math\.min\(10, lv\)\)/.test(host)
+      && /putInt\("level", WavUtil\.volumeLevel\)/.test(host)
+      && /车外音量 档位=/.test(host),
+      "/api/volume 写单一数据源 + 落 sp，并打日志供实车确认链路已通");
+check(/o\.put\("volume", WavUtil\.volumeLevel\)/.test(host),
+      "state 回传的 volume 与播放链读的是同一个值");
+check(/out = WavUtil\.applyOutputVolume\(out\);/.test(host),
+      "实时喊话：DSP 之后套用户音量（音量栏对「按住说话」生效）");
+check(/out = WavUtil\.applyOutputVolume\(out\);/.test(ball),
+      "悬浮球喊话：同一套音量增益（后台走原生 AudioRecord）");
+check(/normalize\(snd\.pcm, WavUtil\.volumeLevel \/ 10\.0, 1\.0\)/.test(host),
+      "预设音效：peakTarget 随 0~10 档线性，不削波、无死区");
+check(/WavUtil\.volumeLevel = sp\.getInt\("level", WavUtil\.VOLUME_DEFAULT\)/.test(host)
+      || /WavUtil\.volumeLevel = saved/.test(host),
+      "冷启动从 sp 恢复档位，默认 7");
+check(/saved == 5 && !sp\.getBoolean\("vol_v2_migrated", false\)/.test(host)
+      && /putBoolean\("vol_v2_migrated", true\)/.test(host),
+      "旧 sp 里停在默认 5 的档位一次性迁移到 7，用户自调的值原样保留");
+const volLine = (html.match(/id="volVal"[^>]*>.*?<\/b>/) || [""])[0];
+check(/id="vol"[^>]*value="7"/.test(html) && />7<\/b>/.test(volLine),
+      "页面首屏默认显示 7 档，与原生默认值一致");
+
+/* ---- 2026-12-05 喊话响度对齐预设音效：档位不再被整片回收抵消 ---- */
+check(/VOLUME_MAX_GAIN = 8\.0/.test(wav) && /LIMIT_KNEE = 0\.72/.test(wav)
+      && /LIMIT_CEIL = 0\.98/.test(wav)
+      && /Math\.tanh\(\(a - knee\) \/ span\)/.test(wav)
+      && !/double k = need > 0\.94/.test(wav),
+      "喊话输出改为「档位线性增益 + tanh 软限幅」，去掉整片等比回收（落盘 PCM 实测 10 档 RMS +5.2dB）");
+check(/if \(peak < 64\) return pcm/.test(wav)
+      && /double byPeak = ceil \* 32767\.0 \/ peak/.test(wav)
+      && /0\.55 \+ 0\.95 \* frac/.test(wav),
+      "纯静音片不抬底噪、大声片按峰值自适应回落，不把正常说话压成方波");
+
+/* ---- 2026-12-05 第三列「系统与权限」不再被压成 0 高度 ---- */
+check(/\.control-stack\{display:flex;flex-direction:column/.test(html)
+      && /\.control-stack > \.card\{flex:0 0 auto;overflow:visible\}/.test(html)
+      && /\.control-stack > \.card-sys\{flex:1 0 auto\}/.test(html)
+      && !/\.control-stack\{display:grid/.test(html),
+      "控制列改 flex 自然高度 + 整列可滚动，系统与权限四行不再重叠");
+check(/\.vrwarn code\{flex:1 1 60%/.test(html)
+      && /white-space:nowrap;overflow:hidden;text-overflow:ellipsis/.test(html),
+      "ICCOA 命令与复制按钮并排省一行，减少第三列高度占用");
+
+/* ---------- 悬浮球松手收尾：上一条会话的迟到回调不能污染新会话 ---------- */
+check(/private long talkSeq = 0/.test(ballSvc)
+      && /final long seq = \+\+talkSeq/.test(ballSvc)
+      && /if \(seq != talkSeq\) return;/.test(ballSvc),
+      "会话代次校验：旧会话的 onTalkState(false) 不会把新会话的 talking 置回 false");
+check(/if \(longFired \|\| talking \|\| BallTalk\.CURRENT != null\)/.test(ballSvc)
+      && /松手收尾/.test(ballSvc),
+      "松手无条件收尾（不再只看 talking 单一标志），并打日志供实车确认");
+check(/MAX_TALK_MS = 60000/.test(ball) && /ball-timeout/.test(ball)
+      && /自动收尾/.test(ball),
+      "悬浮球 60s 硬超时：松手事件彻底丢失也不会一直采音");
+check(/if \(old != null && !old\.stopFlag\) \{[\s\S]{0,160}old\.listener = l;/.test(ball),
+      "复用在跑的会话时把 listener 换成新的，否则新回调会被代次校验挡掉");
+
+/* ---------- 快捷键设置卡（2026-12-03 替换「外放流程」列） ---------- */
+check(/class="card card-pad"/.test(html) && /id="padList"/.test(html)
+      && !/class="card card-flow"/.test(html),
+      "最后一列由「外放流程」换成「快捷键」设置卡");
+check(/PAD_TITLES = \["喊话按键", "音效键 1", "音效键 2", "音效键 3"\]/.test(html),
+      "页面固定四路：1 喊话 + 3 音效");
+check(/static final int N = 4/.test(padKeys)
+      && /DEFAULT_KEYS = \{"102,103", "96", "97", "99"\}/.test(padKeys)
+      && /DEFAULT_SOUND = \{"", "slot:0", "slot:1", "slot:2"\}/.test(padKeys),
+      "原生四路映射与页面一致，默认沿用已实车验证的 L1/R1 + A/B/X");
+check(/getSharedPreferences\(SP_NAME/.test(padKeys)
+      && /putString\("key" \+ w/.test(padKeys) && /putString\("sound" \+ w/.test(padKeys),
+      "键码与音效选择都持久化，重启后不用重新学");
+check(/LEARN_MS = 10000/.test(padKeys) && /JSONObject learn\(int which\)/.test(padKeys)
+      && /isSafe\(int key\)/.test(padKeys) && /DEDUP_MS = 80/.test(padKeys),
+      "10 秒学习窗口 + 系统键放行 + 双路径去重");
+check(/PadKeys\.get\(getContext\(\)\)\.handle\(e\)/.test(padCatch)
+      && /PadKeys\.get\(this\)\.handle\(e\)/.test(board),
+      "后台 overlay 与 App 前台 Activity 都能收键（学习时界面是开着的）");
+check(/await post\("\/api\/padkey\/learn"/.test(html)
+      && /data-pick="slot:\$\{i\}"/.test(html)
+      && /await post\("\/api\/padkey\/sound"/.test(html),
+      "页面能学习按键、选择「跟随第 N 格」或直接选库里的音效");
+const padActions = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadActions.java"), "utf8");
+check(/s\.matches\("slot:\[0-8\]"\)/.test(padKeys) && /playPadContent/.test(host)
+      && /new Thread\(new Runnable/.test(host)
+      && /"slot" \+ content\.substring\(5\)/.test(padActions),
+      "原生校验 slot 引用，播放走子线程（主线程不能建 telnet 连接）");
+check(/function padBadgeHtml\(i, id\)/.test(html) && /class="pkbadges"/.test(html)
+      && /S\.pad\.map\(c => c \? \(c\.sound \|\| ""\) : ""\)\.join/.test(html),
+      "九格右上角徽标：选中/跟随的音效所在格显示快捷键编号，且绑定变化会重画");
+
+/* ---- 分辨率自适应：布局分档 + 单位体系（其他车型 16:9 / 16:10 / 4:3） ---- */
+check(/@media \(min-aspect-ratio: 8\/5\)\{/.test(html)
+      && /@media \(min-aspect-ratio: 2\/1\)\{/.test(html)
+      && /max-aspect-ratio: 1999\/1000/.test(html)
+      && /max-aspect-ratio: 1599\/1000/.test(html),
+      "四档自适应：宽屏共用尺寸 / 超宽四列 / 标准横屏三列两行 / 窄屏堆叠");
+check(/@media \(min-aspect-ratio: 2\/1\)\{\s*\.main\{[^}]*grid-template-columns:1\.32fr 1\.95fr 1\.42fr 0\.83fr[^}]*\}\s*\.rowA,\.rowB\{display:contents\}/.test(html),
+      "超宽档仍是实车验证过的四列扁平布局（display:contents）");
+check(!/\.app\{[^}]*min\(/.test(html)
+      && /\.app\{width:100%;height:100%;max-width:1400px;max-height:812px/.test(html),
+      "移除了 Chromium 66 不支持的 min() 尺寸声明（否则 16:9 上整条失效）");
+check(/@media \(min-aspect-ratio: 8\/5\)\{\s*\.app\{[^}]*max-height:none/.test(html),
+      "宽屏档解除 812px 高度上限，否则 1080 高屏会被压成 812");
+check(!/aspect-ratio\s*:/.test(html.replace(/min-aspect-ratio|max-aspect-ratio/g, "")),
+      "不使用 CSS aspect-ratio 属性（Chromium 66 不支持，只能靠媒体查询分档）");
+check(/\.card-lib \.grid-tiles\{flex:1;grid-auto-rows:minmax\(0,1fr\)/.test(html)
+      && /\.card-play \.bigbtn\{width:11\.5vh/.test(html)
+      && /\.card-play \.sliders \.avas\{grid-column:auto/.test(html),
+      "标准横屏档按实测收小喊话按钮/并排音量与 AVAS，内容不溢出卡片");
+
+/* ---- 悬浮窗授权：SYSTEM_ALERT_WINDOW 是特殊权限，声明≠授予 ---- */
+check(/if \("\/api\/overlay\/grant"\.equals\(path\)\) return sync\(grantOverlay\(\)\)/.test(host)
+      && /Settings\.ACTION_MANAGE_OVERLAY_PERMISSION/.test(host)
+      && /Settings\.ACTION_APPLICATION_DETAILS_SETTINGS/.test(host)
+      && /FLAG_ACTIVITY_NEW_TASK/.test(host),
+      "原生提供授权入口：悬浮窗设置页 → 应用详情两级回退");
+check(/public void onHostResume\(\)/.test(host)
+      && /FloatBallService\.canDraw\(app\)/.test(host)
+      && /FloatBallService\.running/.test(host)
+      && /@Override protected void onResume\(\)/.test(board)
+      && /host\.onHostResume\(\)/.test(board),
+      "从授权页返回自动补起悬浮球，不用手动重拨开关");
+check(/const on = s\.ball !== false && S\.overlay !== "denied"/.test(html)
+      && /if \(on && S\.overlay === "denied"\)/.test(html)
+      && /document\.querySelectorAll\("\.ovgrant"\)/.test(html)
+      && /api\/overlay\/grant/.test(html),
+      "缺权限时开关显示关、不落库，并露出「去授权」入口");
+check(/id="ovHint"/.test(html) && /id="adbCopy"/.test(html)
+      && /adb shell appops set com\.car\.talk SYSTEM_ALERT_WINDOW allow/.test(html)
+      && /document\.execCommand\("copy"\)/.test(html),
+      "车机没有授权页时一键复制 adb 兜底命令（不占卡片高度）");
+
+/* ---- 方向盘语音键 → 长按 PTT 喊话 ---- */
+const vrKey = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VrKeyReceiver.java"), "utf8");
+check(/com\.gwm\.intent\.action\.PUI_EVENT/.test(vrKey)
+      && /"vr:\/\/long_press"\.equals\(data\)/.test(vrKey)
+      && /android:name="com\.gwm\.intent\.action\.PUI_EVENT"/.test(manifest)
+      && /android:scheme="vr"/.test(manifest),
+      "只认 vr://long_press 长按广播：短按不拦截，完整留给原车语音助手");
+check(/BallTalk\.begin/.test(vrKey)
+      && /BallTalk\.endCurrent\(\)/.test(vrKey)
+      && /static void onKeyUp\(\)/.test(vrKey),
+      "长按开始 + 松手立即收尾（onKeyUp）+ 再长按提前结束");
+check(!/transact\(/.test(vrKey) && !/bindService/.test(vrKey)
+      && /车辆数据总线/.test(vrKey),
+      "禁止 AIDL 订阅车辆服务：实测绑定 com.gwm.android.adapter.server 会在松开时触发车机重启");
+check(/ICCOA Carlink/.test(vrKey) && /pm enable com\.beantechs\.linkfusion/.test(html)
+      && /id="iccoaWarn"/.test(html),
+      "告知必须禁用 ICCOA（它抢长按且断热点），关闭开关时给出恢复命令");
+check(/s\.put\("vrkey"/.test(host)
+      && /id="vrKeyToggle"/.test(html) && !/id="vrMs"/.test(html)
+      && !/vrkey_ms/.test(html) && !/vrkey_ms/.test(host),
+      "界面可开关语音键；「喊话时长」定时选择器已删（真 PTT 松手结束）");
+
+/* ---- 2026-12-05 真 PTT：VrKeyUpMonitor 松开监视（按住说话 · 松手结束） ---- */
+const upMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VrKeyUpMonitor.java"), "utf8");
+check(/logcat -s InputService/.test(upMon)
+      && /action = 3/.test(upMon)
+      && /VrKeyReceiver\.onKeyUp\(\)/.test(upMon)
+      && /private static boolean fresh\(/.test(upMon)
+      && /LocalAdb\.stream\(/.test(upMon)
+      && /sleepMs = 300/.test(upMon),
+      "松开监视器：常驻本车 adb logcat 流盯 action=3，设备关流 300ms 快速重连（松手监视不留长空窗），行内时间戳过滤历史回放");
+check(/gen\+\+/.test(upMon) && /gen != myGen/.test(upMon) && !/static volatile boolean running/.test(upMon),
+      "监视器线程用代次号管理生命周期（旧版共享 running 布尔会复活旧线程，实测攒出 3 条并发 logcat 流）");
+check(/60_000 : 3000/.test(upMon) && /msg\.contains\("授权"\)/.test(upMon),
+      "监视器授权类失败退避 60 秒（授权不持久化的 ROM 上密集重连＝弹窗风暴）");
+check(/public static StreamConn stream\(/.test(fs.readFileSync(
+          path.join(ROOT, "src/com/car/talk/LocalAdb.java"), "utf8"))
+      && /void pump\(LineSink sink\)/.test(fs.readFileSync(
+          path.join(ROOT, "src/com/car/talk/LocalAdb.java"), "utf8")),
+      "LocalAdb 支持长连接流（OPEN 后 WRTE 逐行回调 + OKAY 确认）");
+check(/static void onKeyUp\(\)/.test(vrKey)
+      && /SAFETY_MS = 60000/.test(vrKey)
+      && /按住说话 · 松手结束/.test(html)
+      && /VrKeyUpMonitor\.start\(app\)/.test(host)
+      && /VrKeyUpMonitor\.stop\(\)/.test(host)
+      && /VrKeyUpMonitor\.start\(this\)/.test(board),
+      "松手 → onKeyUp 立即收尾；60 秒硬超时兜底；监视器随开关与冷启动启停");
+check(/static boolean isLive\(\)/.test(fs.readFileSync(
+          path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8"))
+      && /BallTalk\.isLive\(\)/.test(vrKey)
+      && !/if \(BallTalk\.CURRENT != null\) \{/.test(vrKey),
+      "再长按判定用 isLive()（真在推流）而非 CURRENT != null——松手收尾异步期间 CURRENT 未清空，紧跟着再按必须开新会话而不是误报「喊话结束」");
+
+/* ---- 2026-12-05 顶栏删除 + 超宽档系统卡 2×2 ---- */
+check(!/<header[^>]*class="topbar"/.test(html)
+      && /grid-template-rows:minmax\(0,1fr\);gap:0\}/.test(html),
+      "删掉顶部软件标题区：长条屏把整行高度还给内容");
+check(!/\.card-sys\{display:grid/.test(html)
+      && /\.card-sys \.sysrow\{padding:\.85vh/.test(html)
+      && /\.control-stack > \.card-sys\{flex:1 0 auto\}/.test(html),
+      "系统与权限保持单列四行（不把状态文字挤成省略号），行距略收让四行一屏全见");
+
+/* ---- 2026-12-05 ICCOA 抢长按：不再自动翻转、不再有报错黄字 ----
+   实车结论：VrAdapter.toggleVR 用 sendBroadcast 发**无序** PUI_EVENT，
+   ICCOA 的 PUIReceiver 与 VrKeyReceiver 会同时收到；普通 App 也没有
+   CHANGE_COMPONENT_ENABLED_STATE(signature|privileged)，自动改包状态做不到。
+   因此改为跳车机「应用信息」页由用户点一次，且开关切换绝不自动翻转。 */
+const iccoa = fs.readFileSync(path.join(ROOT, "src/com/car/talk/Iccoa.java"), "utf8");
+check(/setApplicationEnabledSetting/.test(iccoa)
+      && /ACTION_APPLICATION_DETAILS_SETTINGS/.test(host)
+      && /Iccoa\.PKG/.test(host)
+      && /"\/api\/iccoa\/open"/.test(host),
+      "ICCOA 停用/启用走车机「应用信息」页（系统权限执行），App 只做只读检测");
+check(!/Iccoa\.setEnabled\(app, !on\)/.test(host)
+      && !/iccoa_auto/.test(host)
+      && /o\.put\("iccoa", Iccoa\.isEnabled\(app\)\)/.test(host),
+      "开关切换不再自动翻转 ICCOA（翻转会让下次开启又和 Carlink 抢长按）");
+check(/\.vrwarn\{[\s\S]*?color:var\(--text\)/.test(html)
+      && /\.vrwarn code\{[\s\S]*?color:var\(--accent-dim\)/.test(html)
+      && /\.vrwarn button\{[\s\S]*?color:var\(--accent\)/.test(html)
+      && !/⚠️/.test(html)
+      && !/toast\(S\.iccoa/.test(html)
+      && !/原车长按尚未恢复/.test(html),
+      "状态块改中性/绿色信息色，无琥珀色报错、无 ⚠️、开关切换不弹 toast");
+check(/iccoaFix/.test(html) && /iccoaCopy/.test(html) && /\/api\/iccoa\/fix/.test(html),
+      "卡片内给「一键恢复 / 一键停用」按钮 + 复制命令（走本车 adb 自动切换）");
+check(/已就绪：长按语音键只喊话/.test(html)
+      && /renderIccoa\(S\.iccoa, vrOn\)/.test(html)
+      && /id="iccoaWarn" style="display:none"/.test(html)
+      && /enabled && !vrOn/.test(html),
+      "开+已停用=绿色就绪；关+已启用=隐藏，状态块独立于语音键面板");
+
+/* ---- 2026-12-05 音效库波形区让位给九格 ---- */
+check(/\.card-lib \.preview\{flex:none;height:14vh/.test(html)
+      && /\.card-lib \.grid-tiles\{flex:1;grid-auto-rows:minmax\(0,1fr\)/.test(html)
+      && /\.card-lib \.preview\{flex:none;height:16vh/.test(html),
+      "超宽档波形固定 14vh / 16:9 档 16vh，富余高度全给九格方便点击");
+
+/* ---- 2026-12-05 九格放大后预设名字改两行 ---- */
+check(/\.tile \.nm\{[\s\S]*?-webkit-line-clamp:2/.test(html)
+      && /\.tile \.nm\{[\s\S]*?white-space:normal/.test(html)
+      && /\.tile \.nm\{[\s\S]*?max-height:2\.56em/.test(html)
+      && /\.tile \.tl-main\{flex:1;min-width:0;min-height:0\}/.test(html)
+      && /\.tile \.nm\{[\s\S]*?overflow-wrap:break-word/.test(html)
+      && !/\.tile \.nm\{[^}]*word-break:break-all/.test(html)
+      && !/\.tile \.nm\{[^}]*text-overflow:ellipsis/.test(html),
+      "九格名字最多两行显示：长音效名不再单行省略，也不把 female 这类单词从中间劈开");
+
+/* ---- 2026-12-05 收键窗焦点让渡：修复行车记录仪被抢焦点后界面空白 ---- */
+const floatBallSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/FloatBallService.java"), "utf8");
+const manifestSrc = fs.readFileSync(path.join(ROOT, "AndroidManifest.xml"), "utf8");
+check(/FOCUS_YIELD_PKGS/.test(floatBallSrc)
+      && /com\.gwm\.app\.exdvr/.test(floatBallSrc)
+      && /PACKAGE_USAGE_STATS/.test(manifestSrc)
+      && /setKeyCatchFocusable/.test(floatBallSrc)
+      && /FLAG_NOT_FOCUSABLE/.test(floatBallSrc)
+      && /updateViewLayout\(keyCatch, keyLp\)/.test(floatBallSrc)
+      && /pollForeground\(\)/.test(floatBallSrc)
+      && /getEventType\(\) == 1/.test(floatBallSrc),
+      "手柄收键窗焦点让渡：exdvr/usbvideo 前台时临时不可聚焦，退出自动拿回，修复记录仪空白");
+
+/* ---- 2026-12-05 一键修复：本车 adb 自动切换 ICCOA（ROM 应用信息页无「启用」按钮） ---- */
+const localAdb = fs.readFileSync(path.join(ROOT, "src/com/car/talk/LocalAdb.java"), "utf8");
+check(/AUTH_PUBKEY/.test(localAdb)
+      && /SHA1withRSA/.test(localAdb)
+      && /"shell:"\+(shellCmd|cmd)/.test(localAdb.replace(/\s+/g, "")),
+      "LocalAdb：本机 ADB 客户端（CNXN/AUTH 签名与公钥/shell: 命令）");
+check(/Iccoa\.startFix/.test(host)
+      && /LocalAdb\.run\(ctx/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/Iccoa.java"), "utf8"))
+      && /iccoa_fix/.test(host) && /iccoa_fix_msg/.test(host)
+      && /"\/api\/iccoa\/fix"/.test(host),
+      "一键修复：开关切换自动触发 + /api/iccoa/fix 手动触发 + state 回报进度");
+check(/iccoaFix/.test(html)
+      && /一键恢复/.test(html)
+      && /一键停用/.test(html)
+      && /允许USB调试/.test(html)
+      && !/iccoaOpen/.test(html)
+      && !/去启用/.test(html) && !/去停用/.test(html),
+      "ICCOA 状态块：去启用/去停用（死按钮）替换为一键修复，失败时给可复制的 adb 命令");
+check(/ADB_HINT = '执行时车机屏幕会弹「允许USB调试」/.test(html)
+      && /「一律允许」实际不会被保存/.test(html)
+      && /全程只复用一条连接/.test(html)
+      && /点「允许USB调试」/.test(html),
+      "一键修复全程预告/提示屏幕授权弹框，并如实告知本 ROM「一律允许」不保存");
+
+/* ---- 2026-12-05 授权弹窗风暴：共享一条多路复用长连接 + 全局认证退避 ----
+   用户实测勾了「一律允许」仍连续弹框：本 ROM 授权只对当前 TCP 连接生效，
+   而监视器重连/auth 超时换 IP/一键修复各开新连接，每条都弹一次。 */
+check(/authFailUntil/.test(localAdb)
+      && /Map<Integer, StreamConn> streams/.test(localAdb)
+      && /全 App 共享一条多路复用长连接/.test(localAdb)
+      && /java\.net\.ConnectException last/.test(localAdb),
+      "LocalAdb 单连接多路复用：logcat 流与 pm 命令共用一条已认证连接，不再各开新连接");
+check(/authFailUntil = System\.currentTimeMillis\(\) \+ 60_000L/.test(localAdb)
+      && /换地址等于再弹一次授权框/.test(localAdb),
+      "认证失败全局退避 60 秒；只有 socket 连不上才换 IP，认证层失败绝不换地址重连");
+
+console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
+process.exit(fail ? 1 : 0);

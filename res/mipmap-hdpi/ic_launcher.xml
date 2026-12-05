@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 21~25 的 legacy launcher 图标：把同一套 108dp 设计缩放进 48dp 画布 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#08161A" android:pathData="M0,0h48v48H0z" />
+    <group android:scaleX="0.444444" android:scaleY="0.444444">
+        <path android:fillColor="#35E0C4"
+            android:pathData="M54,26c-5.5,0 -10,4.5 -10,10v9c0,5.5 4.5,10 10,10s10,-4.5 10,-10v-9c0,-5.5 -4.5,-10 -10,-10z" />
+        <path android:fillColor="@android:color/transparent" android:strokeColor="#35E0C4"
+            android:strokeWidth="4" android:strokeLineCap="round"
+            android:pathData="M36,46c0,9.9 8.1,18 18,18s18,-8.1 18,-18" />
+        <path android:fillColor="#35E0C4" android:pathData="M52,62h4v16h-4zM42,78h24v4H42z" />
+        <path android:fillColor="@android:color/transparent" android:strokeColor="#A9FFF0"
+            android:strokeWidth="3" android:strokeLineCap="round"
+            android:pathData="M33,40c-2.5,3.5 -2.5,9.5 0,13M75,40c2.5,3.5 2.5,9.5 0,13" />
+        <path android:fillColor="@android:color/transparent" android:strokeColor="#35E0C4"
+            android:strokeWidth="3" android:strokeLineCap="round"
+            android:pathData="M26,34c-4.5,6 -4.5,16 0,22M82,34c4.5,6 4.5,16 0,22" />
+    </group>
+</vector>

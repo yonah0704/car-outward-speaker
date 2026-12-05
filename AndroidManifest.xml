@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.car.talk"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <!-- 车机 Android 9 对 targetSdk<4 的 app 强制小窗兼容模式（窗口只有 810×320），
+         导致 WebView 显示不全。明确声明 targetSdk 28 恢复正常全屏。 -->
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28" />
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- WebView(Chromium) 录音的硬条件：只有 RECORD_AUDIO 不够，cr_media 还要求
+         MODIFY_AUDIO_SETTINGS，缺了会直接报 “No audio device will be available for
+         recording”，页面表现为“麦克风不可用”。属普通权限，安装即授予。 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- 「从 U 盘导入 WAV」要遍历 /storage 下的挂载卷；targetSdk 28 必须显式声明并运行时申请 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- 「开机自启」开关真正生效所需 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 系统级悬浮球：要盖在桌面/其它应用之上，必须有这个 appop。
+         车机无系统设置页时用 `adb shell appops set com.car.talk SYSTEM_ALERT_WINDOW allow`。 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 焦点让渡：读前台应用（判断行车记录仪等视频应用是否在前台，决定手柄收键窗
+         是否让出焦点）。此权限是 signature|appop 双轨，还须
+         `adb shell appops set com.car.talk PACKAGE_USAGE_STATS allow` 授权；未授权时
+         读不到前台应用，收键窗保持可聚焦（手柄键优先，代价是记录仪可能空白）。 -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <!-- 探索下一版 V8 声浪：读取 Vehicle HAL 油门开度。
+         CAR_INFO/CAR_POWERTRAIN 是 normal，安装即授予；CAR_SPEED 是 dangerous 需运行时申请。
+         vendor 属性 GWM_AccelPedalPosn 可能受 CAR_VENDOR_EXTENSION(signature) 保护，
+         先声明能拿到的，实测确认到底哪一步被挡。 -->
+    <uses-permission android:name="android.car.permission.CAR_INFO" />
+    <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" />
+    <uses-permission android:name="android.car.permission.CAR_EXTERIOR_ENVIRONMENT" />
+    <uses-permission android:name="android.car.permission.CAR_ENERGY_PORTS" />
+    <uses-permission android:name="android.car.permission.CAR_SPEED" />
+    <!-- GwmAdapter 只读旁路：prot=normal，安装即授予。用于尝试读油门开度。 -->
+    <uses-permission android:name="com.gwm.android.adapter.permission.GET_DATA" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true">
+        <!-- 主入口：WebView 宿主，承载 assets/ui/index.html（那套界面） -->
+        <activity
+            android:name=".BoardActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:resizeableActivity="false"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- 备用入口：原生极简长按版（不依赖 WebView 录音）。新界面在车上验不过时
+             仍可用 `am start -n com.car.talk/.MainActivity` 直接调起。 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="landscape" />
+
+        <!-- 系统级悬浮球：App 退到后台/桌面后仍然显示 -->
+        <service
+            android:name=".FloatBallService"
+            android:exported="false" />
+
+        <!-- 开机自启：仅在设置里打开「开机自启」后，开机 1.5s 起系统悬浮球；不拉起界面 -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 方向盘语音键探针：系统发的是 non-protected 广播，静态注册即可收到 -->
+        <receiver
+            android:name=".VrKeyReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.gwm.intent.action.PUI_EVENT" />
+                <data android:scheme="vr" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

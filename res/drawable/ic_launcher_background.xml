@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图标背景：与界面暗色 #08161A 一致，保证 launcher 圆形/方形裁切下都有足够对比度 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#08161A" />
+</shape>
