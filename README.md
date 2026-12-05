@@ -1,69 +1,140 @@
-# car-outward-speaker 车外喊话
+<div align="center">
 
-一个运行在 Android 车机上的**车外喊话**应用：按住说话，声音从车外扬声器实时播出；
-另带 3×3 九格预设音效库，可在行车场景一键外放。纯自研实现，不包含任何第三方
-应用的代码、素材或签名校验逻辑。
+# car-outward-speaker
 
-> ⚠️ 免责声明：本项目用于**个人自有车辆的技术研究**。涉及的车内服务地址、包名等
-> 均来自对本人车辆的观察，与任何厂商无关；请勿用于干扰他人或违反当地法律法规的
-> 场景。行车时请注意安全，外放喊话不得影响正常驾驶。
+**车载「车外喊话」应用 —— 按住说话，车外即闻**
 
-## 功能
+实时语音外放 · 九格预设音效库 · 方向盘按键 / 悬浮球 / 蓝牙手柄多种触发
 
-- **实时喊话（PTT）**：麦克风采集 → 8 kHz 重采样 → DSP（噪声门 / AGC / 抗混叠滤波）→
-  车外通道实时播放；按住说话、松手结束（支持方向盘语音键与悬浮球长按两种触发）。
-- **回声抑制**：针对「麦克风贴着外放喇叭」的强耦合场景做了噪声门 + AGC 上限 +
-  环路增益守护，避免啸叫与重复播放。
-- **3×3 预设音效库**：九格槽位，点格即播；支持手机扫码上传 WAV、U 盘导入、改名删除。
-- **悬浮球入口**：短按进界面、长按喊话、可拖动吸边。
-- **蓝牙手柄快捷键**：L1/R1 喊话、A/B/X 播放前三格预设。
-- **手机上传服务**：内置 HTTP 服务器 + 纯 Java 实现的二维码生成，扫码即传。
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
+[![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
+[![Tests](https://img.shields.io/badge/tests-119%20passing-brightgreen)](#测试)
 
-## 架构
+</div>
+
+---
+
+## 项目简介
+
+这是一款为 Android 车机打造的开源「车外喊话」工具：
+
+- **实时喊话（PTT）**——按住说话，你的声音实时从**车外**扬声器播出，松手即止；
+- **预设音效**——3×3 九格音效槽位，点击即播，适合固定话术、提示语音等场景。
+
+区别于市面上捆绑 activation、签名校验的闭源方案，本项目从协议分析到音频链路
+全部**自研实现**，不含任何第三方应用的代码、素材或密钥，可自行构建、自由修改。
+
+> **免责声明**：本项目用于**个人自有车辆的技术研究**。代码中涉及的车内服务
+> 地址、组件包名均来自对本人车辆的观察，与任何厂商无关。请勿用于干扰他人或违反
+> 当地法律法规的场景；行车使用时请以安全驾驶为先。
+
+## 功能特性
+
+| 功能 | 说明 |
+|------|------|
+| 实时喊话 | 长按悬浮球 / 方向盘语音键 / 手柄 L1·R1 起喊，按住说话、松手结束 |
+| 九格音效库 | 3×3 预设槽位，点格即播；支持改名、删除、重新绑定 |
+| 扫码上传 | 内置 HTTP 服务 + 纯 Java 二维码生成，手机扫码即可上传 WAV |
+| U 盘导入 | 自动扫描 U 盘音频文件，一键导入音效库 |
+| 蓝牙手柄 | L1/R1 喊话，A/B/X 播放前三格预设，按键可现场学习改绑 |
+| 回声抑制 | 噪声门 + AGC 上限 + 环路增益守护，专治「麦克风贴着外放喇叭」的强耦合啸叫 |
+| 一键兼容 | 自动处理与车机语音助手的热键冲突（经本机 ADB 一键停用/恢复） |
+| 状态可见 | 松手监视、ADB 授权等关键状态在界面实时显示，离线时主动预警 |
+
+## 系统架构
 
 ```
-assets/ui/index.html  (WebView UI, 虚拟 https origin)
-        │  bridge.js 把 /api/* 转发给原生
-        ▼
-   TalkHost.java       (路由 / 状态)
-   ├─ LiveTalk.java    采集 + 实时推流
-   ├─ StreamDsp.java   噪声门 / AGC / 滤波 / 环路守护
-   ├─ QnxClient.java   车外音频通道（telnet 协议自研实现）
-   ├─ SoundLib.java    九格音效库（files/lib + index.json）
-   ├─ UploadServer.java 扫码上传 (:8088)
-   ├─ FloatBallService.java  悬浮球 + 手柄收键窗
-   └─ VrKeyReceiver / VrKeyUpMonitor  方向盘语音键 PTT（按住说话 · 松手结束）
+┌─────────────────────────────────────────────┐
+│  WebView UI (assets/ui/index.html)          │
+│  虚拟 https origin + shouldInterceptRequest │
+└──────────────────┬──────────────────────────┘
+                   │ bridge.js 把 /api/* 转发给原生
+┌──────────────────▼──────────────────────────┐
+│  TalkHost.java（路由 / 状态机）              │
+│  ├─ LiveTalk      16kHz 采集 + 实时推流      │
+│  ├─ StreamDsp     噪声门 / AGC / 滤波        │
+│  ├─ QnxClient     车外音频通道（自研 telnet） │
+│  ├─ SoundLib      九格音效库持久化           │
+│  ├─ UploadServer  扫码上传 (:8088)           │
+│  ├─ FloatBallService  悬浮球 + 手柄收键      │
+│  └─ VrKeyReceiver / VrKeyUpMonitor  方向盘键 │
+└─────────────────────────────────────────────┘
 ```
 
-- WebView 固定使用 `https://appassets.androidplatform.net/assets/` 虚拟源 +
-  `shouldInterceptRequest` 回包（`file://` 源下录不了音），回包必须带
-  `Cache-Control: no-store` 否则换 APK 后页面不更新。
-- 采集 16 kHz → 下发 8 kHz（两级 24 dB/oct 抗混叠低通），车机 WebView 是
-  Chromium 66，页面样式与 AudioContext 均按此约束实现。
+**音频链路**：AudioRecord 16kHz → 两级 24dB/oct 抗混叠低通重采样到 8kHz →
+DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合安全值）→ 输出音量 →
+车外通道实时播放。
 
-## 构建
+## 快速开始
 
-需要 Android SDK（build-tools 28.0.3、platforms/android-28）与 JDK 17：
+### 构建
+
+需要 Android SDK（build-tools 28.0.3 + platforms/android-28）和 JDK 17：
 
 ```bash
-ANDROID_SDK=你的SDK路径 JAVA_HOME=你的JDK17路径 ./build.sh
-# 产物 out/cartalk.apk；首次构建自动生成本地签名 keystore.jks（不入库）
+git clone https://github.com/yonah0704/car-outward-speaker.git
+cd car-outward-speaker
+ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
+# 产物：out/cartalk.apk（首次构建自动生成本地签名 keystore.jks，不入库）
 ```
 
-## 测试
+### 测试
+
+不需要车机，纯离线可跑：
 
 ```bash
-./test.sh   # OfflineCheck 离线自检 + contract_test.js 合同测试 + bridge_test.js
+./test.sh
+# OfflineCheck 离线自检 + contract_test.js 合同测试 + bridge_test.js 桥接测试
 ```
+
+### 安装使用
+
+```bash
+adb install -r out/cartalk.apk
+```
+
+首次打开按界面提示完成悬浮窗 / 麦克风权限申请；长按桌面悬浮球或方向盘语音键
+即可开始喊话。
 
 ## 目标设备与约束
 
-- 面向 Android 9（minSdk 21 / targetSdk 28）的车机横屏环境（2880×1080）。
-- manifest 必须声明 `uses-sdk minSdk21/targetSdk28`，否则部分车机会把窗口塞进
-  810×320 小窗。
-- 车机 WebView 为 Chromium 66：不支持 CSS `clamp()` / flex `gap`，需写
-  vh/vw 降级；`AudioContext({sampleRate:16000})` 会被忽略，页面需自行重采样。
+- Android 9 车机横屏环境（2880×1080），`minSdk 21 / targetSdk 28`；
+- 车机 WebView 为 **Chromium 66**：不支持 CSS `clamp()`、flex `gap`，需写
+  vh/vw 降级；`AudioContext({sampleRate})` 会被忽略，页面需自行重采样；
+- WebView 必须使用 `https://appassets.androidplatform.net/assets/` 虚拟源 +
+  `shouldInterceptRequest` 回包（`file://` 源下拿不到录音权限），且回包需带
+  `Cache-Control: no-store`，否则换 APK 后页面缓存不更新。
+
+这些经验对其它「WebView 壳 + 车载外设」类项目同样适用，详见源码注释。
+
+## 目录结构
+
+```
+├── AndroidManifest.xml      # minSdk21/targetSdk28，声明权限
+├── build.sh                 # aapt2 + javac + d8 + apksigner 全链路构建
+├── test.sh                  # 离线自检入口（无需车机）
+├── src/com/car/talk/        # 24 个 Java 类（UI/音频/通道/外设/工具）
+├── assets/ui/               # WebView 页面 + JS 桥 + 上传页
+├── res/                     # 应用图标与资源
+├── lib/                     # 依赖库
+└── test/                    # 离线自检 + 合同测试 + 桥接测试
+```
+
+## 常见问题
+
+**Q: 为什么松手有时不结束？**
+松手检测依赖本机 ADB 监听车机按键日志。车机重启后授权会清空、监听会短暂离线，
+界面会显示「松手监视：离线」并在起喊时 toast 预警——在车机屏幕点掉「允许USB调试」
+弹框即恢复。
+
+**Q: 车机桌面闪一下重启是怎么回事？**
+切换语音键联动时需要启用/停用车机的互联服务包，部分车机启动器对此类包状态变化
+存在自身缺陷会崩溃重启（约 1 秒自动恢复，无数据损伤），属系统层问题。
+
+**Q: 能在手机上用吗？**
+不能。音频通路依赖车机的车外扬声器通道（车机内网服务），手机无此硬件路径。
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 car-outward-speaker contributors
