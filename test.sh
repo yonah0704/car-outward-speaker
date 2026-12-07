@@ -3,12 +3,13 @@
 # 不涉及 ADB、QNX、telnet、wave；车机连不上时也能验证纯逻辑是否正确
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-JDK="${JAVA_HOME:-$HOME/.local/opt/jdk17/Contents/Home}"
+JDK="$HOME/.local/opt/jdk17/Contents/Home"
 OUT="$ROOT/build/offline"
 
 rm -rf "$OUT"; mkdir -p "$OUT"
 "$JDK/bin/javac" -source 8 -target 8 -nowarn -d "$OUT" \
     "$ROOT/test/android/util/Log.java" \
+    "$ROOT/src/com/car/talk/ChannelConfig.java" \
     "$ROOT/src/com/car/talk/QnxClient.java" \
     "$ROOT/src/com/car/talk/WavUtil.java" \
     "$ROOT/src/com/car/talk/StreamDsp.java" \

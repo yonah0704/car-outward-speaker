@@ -202,6 +202,16 @@ public class BoardActivity extends Activity {
             }, "update-check").start();
             finish();
         }
+        /* 通道探测自检：am start ... --es test channel:scan
+           异地车型（坦克500/300）拿不到车时，让车主跑这一条把结果发回来 */
+        if (test != null && "channel:scan".equals(test)) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    Log.w("CarTalkChannel", "SCAN=" + ChannelProbe.scan(getApplicationContext(), null));
+                }
+            }, "channel-scan").start();
+            finish();
+        }
         /* 一键修复自检：直接走 Iccoa.startFix（系统 API → 本车 adb → 屏幕授权）。
            首次会在车机屏幕弹「允许USB调试」，勾「一律允许」后永久生效。 */
         if (test != null && (test.equals("iccoa:on") || test.equals("iccoa:off"))) {
@@ -262,6 +272,22 @@ public class BoardActivity extends Activity {
                     }, rate, 9);
                 }
             }, 3000);
+        }
+        /* 通道面板自检：打开「车外通道」弹层并跑一次探测，再截图 */
+        if (test != null && "chsheet".equals(test)) {
+            web.postDelayed(new Runnable() {
+                @Override public void run() {
+                    web.evaluateJavascript("openChSheet && openChSheet()", null);
+                }
+            }, 2500);
+            web.postDelayed(new Runnable() {
+                @Override public void run() {
+                    web.evaluateJavascript("runChannelProbe && runChannelProbe()", null);
+                }
+            }, 3500);
+            web.postDelayed(new Runnable() {
+                @Override public void run() { dumpShot(); }
+            }, 9000);
         }
         if (test != null && "shot".equals(test)) {
             web.postDelayed(new Runnable() {

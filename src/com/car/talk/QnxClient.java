@@ -13,8 +13,9 @@ import java.nio.charset.StandardCharsets;
 /**
  * QNX root telnet 客户端（纯自研实现）。
  *
- * 原理（已实机验证）：
- *  1. QNX 侧 193.18.1.200:23 是标准 telnetd，root 无密码
+ * 原理（坦克400 实机验证，其它车型由 ChannelProbe 探测后写入 ChannelConfig）：
+ *  1. QNX 侧默认 193.18.1.200:23 是标准 telnetd，root 无密码；
+ *     换车型后地址/用户名/密码可在界面「车外通道」里探测并保存。
  *  2. telnet 握手：对服务端 DO 回 WONT、WILL 回 DONT（全部拒绝选项），
  *     daemon 即给出 login: 提示（此前回 WILL/SB 会卡死）
  *  3. 传输二进制：先 stty raw，再 dd bs=1 count=N 精确接收；
@@ -26,8 +27,9 @@ import java.nio.charset.StandardCharsets;
  */
 public class QnxClient {
     private static final String TAG = "QnxClient";
-    private static final String QNX_HOST = "193.18.1.200";
-    private static final int QNX_PORT = 23;
+    /* 默认地址保留在 ChannelConfig（坦克400 实车值），这里不再写死：
+       换车型后地址/登录方式由「车外通道」探测决定。 */
+
     public static final String SHARE_DIR = "/usr/nfs_share/common/";
 
     // telnet 协议字节
@@ -44,7 +46,7 @@ public class QnxClient {
     /** 每次传输/播放的唯一标记序号，防止 waitFor 命中上一次的残留回显 */
     private int uploadSeq = 0;
 
-    public QnxClient() { this(QNX_HOST, QNX_PORT); }
+    public QnxClient() { this(ChannelConfig.host(), ChannelConfig.port()); }
     public QnxClient(String host, int port) {
         this.host = host;
         this.port = port;
@@ -70,7 +72,8 @@ public class QnxClient {
                 }
             }
         }
-        throw new IOException("连接失败(重试3次): " + (last == null ? "" : last.getMessage()));
+        throw new IOException("连接失败(" + host + ":" + port + "，重试3次): "
+                + (last == null ? "" : last.getMessage()));
     }
 
     private void connectOnce() throws IOException {
@@ -80,14 +83,60 @@ public class QnxClient {
         in = sock.getInputStream();
         out = sock.getOutputStream();
 
-        // 等 login:
-        if (!waitFor("login:", 25000))
-            throw new IOException("未收到 login 提示");
-        // root 登录（无密码）
-        sendLine("root");
-        if (!waitFor("#", 12000))
-            throw new IOException("未获得 root shell");
-        Log.d(TAG, "telnet root 登录成功");
+        // 等 login:（个别车型直接给 root shell，没有 login 提示，这里先看一眼）
+        if (!waitFor("login:", 25000)) {
+            if (!waitFor("#", 500)) {
+                String t = tail();
+                throw new IOException("未收到 login 提示" + (t.isEmpty() ? "" : "：" + t));
+            }
+            Log.d(TAG, "telnet 直接进入 root shell");
+            return;
+        }
+        // 车机用户名/密码可配置：坦克400 是 root 无密码，其它车型可能不同
+        sendLine(ChannelConfig.user());
+        if (!waitForAny(new String[]{"#", "Password:", "password:", "incorrect", "denied"}, 12000)) {
+            throw new IOException("登录后无响应：" + tail());
+        }
+        String seen = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
+        if (seen.contains("Password:") || seen.contains("password:")) {
+            sendLine(ChannelConfig.pass());
+            if (!waitFor("#", 12000)) {
+                String t = tail();
+                ChannelConfig.setHint("QNX 需要密码：" + t);
+                throw new IOException("root 需要密码，当前密码不匹配"
+                        + (t.isEmpty() ? "" : "（远端：" + t + "）"));
+            }
+        } else if (!seen.contains("#")) {
+            String t = tail();
+            ChannelConfig.setHint("登录被拒：" + t);
+            throw new IOException("login 被拒绝" + (t.isEmpty() ? "" : "（远端：" + t + "）"));
+        }
+        ChannelConfig.setHint("");
+        Log.d(TAG, "telnet root 登录成功 " + host + ":" + port);
+    }
+
+    /** 明文缓冲最后一段（去掉控制字符），用于把远端真实提示带给用户 */
+    private String tail() {
+        String s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1)
+                .replace("\r", " ").replace("\n", " ").replace("\0", "");
+        s = s.replaceAll("\\s+", " ").trim();
+        if (s.length() > 120) s = s.substring(s.length() - 120);
+        return s;
+    }
+
+    private boolean waitForAny(String[] markers, int timeoutMs) throws IOException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        sock.setSoTimeout(600);
+        try {
+            while (System.currentTimeMillis() < deadline) {
+                String s = new String(plain.toByteArray(), StandardCharsets.ISO_8859_1);
+                for (String m : markers) if (s.contains(m)) return true;
+                try { pump(); } catch (java.net.SocketTimeoutException ignore) { }
+            }
+            return false;
+        } finally {
+            if (sock != null && !sock.isClosed()) sock.setSoTimeout(20000);
+        }
     }
 
     /**

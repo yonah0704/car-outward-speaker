@@ -138,6 +138,7 @@ public class TalkHost {
         this.ui = (ctx instanceof BoardActivity) ? (BoardActivity) ctx : null;
         this.app = ctx.getApplicationContext();
         this.sp = app.getSharedPreferences("cartalk", Context.MODE_PRIVATE);
+        ChannelStore.init(app);
         loadSettings();
         lib = new SoundLib(app);
         uploader = new UploadServer(app, lib);
@@ -306,6 +307,27 @@ public class TalkHost {
                         body.optString("url", ""), body.optString("version", "")));
             if ("/api/update/status".equals(path))
                 return sync(UpdateDownloader.status(app));
+
+            /* ---- 车外通道（异地车型适配） ---- */
+            if ("/api/channel/state".equals(path)) return sync(ChannelStore.toJson());
+            if ("/api/channel/probe".equals(path))
+                return async(new Task() {
+                    @Override public JSONObject run() throws Exception {
+                        return ChannelProbe.scan(app, null);
+                    }
+                }, jsId);
+            if ("/api/channel/set".equals(path)) {
+                String h = body.optString("host", "");
+                int p = body.optInt("port", 23);
+                String u = body.optString("user", "root");
+                String pw = body.optString("pass", "");
+                ChannelStore.save(app, h, p, u, pw);
+                return sync(ChannelStore.toJson());
+            }
+            if ("/api/channel/reset".equals(path)) {
+                ChannelStore.reset(app);
+                return sync(ChannelStore.toJson());
+            }
 
             /* ---- 快捷键（喊话 1 路 + 音效 3 路） ---- */
             if ("/api/padkey/learn".equals(path)) {
@@ -492,6 +514,8 @@ public class TalkHost {
         o.put("native_ptt", nativePtt ? nativePttSource : JSONObject.NULL);
         o.put("version", AppVersion.NAME);
         o.put("version_code", AppVersion.CODE);
+        /* 车外通道：地址 + 最近一次远端提示（异地车型适配时直接看这里） */
+        o.put("channel", ChannelStore.toJson());
 
         /* AVAS（行人提示音）由车机系统负责，本 App 只做喊话，不做低速区间判断。
            这里只回报「喊话时是否处于抑制状态」，供界面显示，不参与任何音频处理。 */

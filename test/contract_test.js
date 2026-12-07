@@ -528,8 +528,8 @@ check(/window\.onNativePtt/.test(html)
 /* ---- 2026-12-07 版本号 + GitHub 手动检查更新 ---- */
 const appVer = fs.readFileSync(path.join(ROOT, "src/com/car/talk/AppVersion.java"), "utf8");
 const updater = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateChecker.java"), "utf8");
-check(/android:versionName="1\.2\.2"/.test(manifestSrc)
-      && /NAME = "1\.2\.2"/.test(appVer)
+check(/android:versionName="1\.2\.3"/.test(manifestSrc)
+      && /NAME = "1\.2\.3"/.test(appVer)
       && /cartalk-v\$\{VERSION\}\.apk/.test(fs.readFileSync(path.join(ROOT, "build.sh"), "utf8"))
       && /id="verText"/.test(html)
       && /o\.put\("version", AppVersion\.NAME\)/.test(host),
@@ -670,6 +670,45 @@ check(/function startNativeWave\(\)/.test(html)
 check(/web\.clearCache\(true\);/.test(board)
       && /web\.loadUrl\(PAGE/.test(board),
       "冷启动只清 WebView HTTP 缓存，换 APK 不吃旧页面；不清应用数据/音效库");
+
+/* ---- 2026-12-07 坦克500 适配：通道可探测、界面按实测视口自适应 ---- */
+const chCfg = fs.readFileSync(path.join(ROOT, "src/com/car/talk/ChannelConfig.java"), "utf8");
+const chStore = fs.readFileSync(path.join(ROOT, "src/com/car/talk/ChannelStore.java"), "utf8");
+const chProbe = fs.readFileSync(path.join(ROOT, "src/com/car/talk/ChannelProbe.java"), "utf8");
+const qnx = fs.readFileSync(path.join(ROOT, "src/com/car/talk/QnxClient.java"), "utf8");
+check(/public QnxClient\(\) \{ this\(ChannelConfig\.host\(\), ChannelConfig\.port\(\)\); \}/.test(qnx)
+      && !/QNX_HOST/.test(qnx),
+      "QnxClient 不再写死 193.18.1.200，默认地址由 ChannelConfig 提供（换车型可改）");
+check(/DEFAULT_HOST = "193\.18\.1\.200"/.test(chCfg)
+      && /sp\.getString\(K_HOST, ChannelConfig\.DEFAULT_HOST\)/.test(chStore)
+      && /DEFAULT_PORT = 23/.test(chCfg),
+      "默认通道仍是坦克400 实测值，但可持久化覆盖，老车行为不变");
+check(/\/proc\/net\/route/.test(chProbe)
+      && /probeLogin\(/.test(chProbe)
+      && /newFixedThreadPool/.test(chProbe),
+      "通道探测读路由表拿内网网段，并发扫 23 端口，并逐个验证 root 登录");
+check(/Password:/.test(qnx)
+      && /root 需要密码/.test(qnx)
+      && /ChannelConfig\.setHint\("QNX 需要密码："/.test(qnx),
+      "QNX 登录支持「Password:」分支，并把远端真实提示带进错误信息，不再只说未获得 root shell");
+check(/"\/api\/channel\/probe"/.test(host)
+      && /"\/api\/channel\/set"/.test(host)
+      && /o\.put\("channel", ChannelStore\.toJson\(\)\)/.test(host),
+      "暴露通道探测/保存接口，state 里带当前通道与远端提示");
+check(/function applyAdaptiveLayout\(\)/.test(html)
+      && /--fs-s/.test(html)
+      && /data-layout="narrow"/.test(html)
+      && /body\[data-layout="tight"\]/.test(html)
+      && /window\.addEventListener\("resize", relayout\)/.test(html),
+      "界面按实测视口短边算三档字号并切换 narrow/tight 布局，换分辨率不再裁切重叠");
+check(/Math\.min\(w, h\)/.test(html)
+      && /clamp\(u \* 0\.022, 12, 26\)/.test(html),
+      "字号以短边为基准并夹在 12–26px，竖屏/长条屏不会放大到顶出卡片");
+check(/id="chSheet"/.test(html)
+      && /id="chScan"/.test(html)
+      && /runChannelProbe/.test(html)
+      && /chDiagText/.test(html),
+      "车外通道面板：显示屏幕/视口/DPR/UA，可一键探测并把可用地址保存为当前通道");
 
 console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
 process.exit(fail ? 1 : 0);

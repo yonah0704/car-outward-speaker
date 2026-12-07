@@ -829,6 +829,83 @@
     .card-sys .sysrow .v{display:none}
     .card-sys #chText{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:var(--fs-s);}
   }
+  /* ==================================================================
+     JS 实测视口兜底（2026-12-07 坦克500 适配）
+     上面的断点全是按「坦克400 2736×980」量出来的，换分辨率后可能：
+       - 视口比例落在两个断点之间，套到最窄的三列，右栏被挤到文字重叠
+       - 车机把 App 塞进小窗/分屏，实际可用宽度远小于屏幕
+       - 竖一点的比例下 vh 字号被放大，卡片内容顶出去
+     所以由 JS 量 innerWidth/innerHeight，打 data-layout：
+       narrow = 极窄/近似竖屏 → 单列纵向排列 + 整页滚动（保证能读能点）
+       tight  = 偏窄横屏 → 只用两列，右侧控制栈放宽
+     其余情况保留原有断点（已实车验证，不重复造轮子）。
+     ================================================================== */
+  body[data-layout="narrow"]{display:block;overflow-y:auto;overflow-x:hidden}
+  body[data-layout="narrow"] .app{display:block;width:100%;height:auto;min-height:100%;
+        max-width:none;max-height:none;padding:14px;overflow:visible}
+  body[data-layout="narrow"] .main{display:flex;flex-direction:column;gap:12px;overflow:visible}
+  body[data-layout="narrow"] .rowA,
+  body[data-layout="narrow"] .rowB{display:flex;flex-direction:column;gap:12px;min-height:0}
+  body[data-layout="narrow"] .control-stack,
+  body[data-layout="narrow"] .rowB{overflow:visible}
+  body[data-layout="narrow"] .card-play .bigbtn{width:104px;height:104px}
+  body[data-layout="narrow"] .card-lib .grid-tiles{flex:none;height:auto;
+        grid-auto-rows:minmax(72px,1fr);gap:8px}
+  body[data-layout="narrow"] .card-lib .preview{flex:none;height:110px;margin-top:8px}
+  body[data-layout="narrow"] .card-pad,
+  body[data-layout="narrow"] .card-sys,
+  body[data-layout="narrow"] .control-stack{height:auto}
+  body[data-layout="narrow"] .sheet-box{width:94vw;max-height:92vh}
+
+  /* 偏窄横屏：保留「上行：喊话 + 音效库 / 下行：快捷键 + 控制」两行结构，
+     只把右列从 300px 放宽，避免三列把右侧控制卡压到文字重叠 */
+  body[data-layout="tight"] .main{grid-template-columns:minmax(0,1fr);
+        grid-template-rows:minmax(0,1.12fr) minmax(0,.88fr);gap:12px}
+  body[data-layout="tight"] .rowA,
+  body[data-layout="tight"] .rowB{display:grid;min-height:0}
+  body[data-layout="tight"] .rowA{grid-template-columns:minmax(260px,.72fr) minmax(0,1.6fr)}
+  body[data-layout="tight"] .rowB{grid-template-columns:minmax(0,1.6fr) minmax(300px,.9fr)}
+  body[data-layout="tight"] .card-play,
+  body[data-layout="tight"] .card-pad,
+  body[data-layout="tight"] .card-lib,
+  body[data-layout="tight"] .control-stack{grid-area:auto}
+  body[data-layout="tight"] .control-stack{overflow-y:auto}
+  body[data-layout="tight"] .card-sys .sysrow .v{display:flex}
+  body[data-layout="tight"] .head span{display:none}
+
+  /* ---------- 车外通道 / 适配面板 ---------- */
+  /* .act 原来只在 .sysrow 内生效，弹层里会退化成浏览器默认白按钮，这里补齐 */
+  #chSheet .sheet-box{width:92vw;max-width:980px}
+  #chSheet .act{padding:8px 14px;border-radius:8px;cursor:pointer;font-family:inherit;
+        font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
+        background:rgba(var(--accent-rgb),.12);flex:none}
+  #chSheet .act:hover{background:rgba(var(--accent-rgb),.2)}
+  #chSheet .act:disabled{opacity:.45;cursor:default}
+  #chSheet .actbtn{flex:none}
+  #chScan{margin-left:auto}
+  .chitem .act{padding:6px 12px}
+  .ch-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .ch-lab{color:var(--muted);font-size:var(--fs-s)}
+  .ch-line b{font-weight:600;font-size:var(--fs-m);letter-spacing:.02em}
+  .chnote{color:var(--muted);font-size:var(--fs-s);line-height:1.55;margin-top:6px}
+  .chlist{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto}
+  .chitem{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;
+          border:1px solid var(--line-soft);background:rgba(12,26,31,.7)}
+  .chitem .h{font-size:var(--fs-s);min-width:0;flex:1;white-space:nowrap;overflow:hidden;
+             text-overflow:ellipsis}
+  .chitem .st{font-size:var(--fs-s);flex:none}
+  .chitem .st.ok{color:var(--accent)}
+  .chitem .st.warn{color:var(--amber)}
+  .chitem .st.bad{color:var(--red)}
+  .chform{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .chin{width:100%;min-width:0;padding:9px 10px;border-radius:8px;border:1px solid var(--line);
+        background:#0a161a;color:var(--text);font-size:var(--fs-s);font-family:inherit}
+  .chin::placeholder{color:#4c6a68}
+  .chform .actbtn{grid-column:1/3}
+  .chdiag{margin-top:12px;padding:10px;border-radius:8px;border:1px solid var(--line-soft);
+          color:var(--muted);font-size:var(--fs-s);line-height:1.6;word-break:break-all}
+  .chdiag b{color:var(--text);font-weight:600}
+  .chdiag .bad{color:var(--red)}
 </style>
 <script src="bridge.js"></script>
 </head>
@@ -949,7 +1026,7 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.2.2</span>
+            <span class="v" id="verText">1.2.3</span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
@@ -1022,6 +1099,34 @@
   </div>
 </div>
 
+<!-- ===================== 弹层：车外通道探测 / 适配诊断 ===================== -->
+<div class="sheet" id="chSheet">
+  <div class="sheet-box">
+    <div class="sheet-head">
+      <h3>车外通道</h3>
+      <button class="x" data-close="chSheet" type="button">✕</button>
+    </div>
+    <div class="sheet-body single">
+      <div class="ch-line">
+        <span class="ch-lab">当前</span>
+        <b id="chCur">—</b>
+        <button class="act" id="chScan" type="button">自动探测</button>
+        <button class="act" id="chReset" type="button" title="恢复默认 193.18.1.200:23">恢复默认</button>
+      </div>
+      <div class="chnote" id="chNote">探测会扫描车机内网里开放 23 端口的设备，并测试能否拿到 root shell。换车型后先点这里。</div>
+      <div class="chlist" id="chList"></div>
+      <div class="chform">
+        <input class="chin" id="chHost" placeholder="IP，如 193.18.1.200">
+        <input class="chin" id="chPort" placeholder="端口 23" inputmode="numeric">
+        <input class="chin" id="chUser" placeholder="用户名 root">
+        <input class="chin" id="chPass" placeholder="密码（可空）">
+        <button class="actbtn" id="chSave" type="button">保存并使用</button>
+      </div>
+      <div class="chdiag" id="chDiag">—</div>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== 弹层：发现新版本，由用户决定是否后台下载 ===================== -->
 <div class="sheet" id="updateSheet">
   <div class="sheet-box">
@@ -1059,6 +1164,43 @@ const post = (url, body) => fetch(url, {
   headers: body instanceof Uint8Array ? {} : { "Content-Type": "application/json" },
   body: body instanceof Uint8Array ? body : JSON.stringify(body || {})
 }).then(r => r.json());
+/* ---------- 视口自适应（换车型 / 分屏 / 小窗都靠它） ----------
+   断点原来是按坦克400 2736×980 量的；坦克500 实测分辨率不同，若继续靠
+   vh 字号 + aspect-ratio 断点，会套到最窄的三列、右栏文字互相压住。
+   这里统一按「实测视口短边」算三档字号（px，范围夹死），并按宽度选布局：
+     narrow : 极窄或接近竖屏 → 单列纵向滚动
+     tight  : 偏窄横屏（<1500）→ 两行两列、右侧控制栏放宽
+     其它   : 沿用原有断点（已实车验证的超宽/16:9 布局） */
+function applyAdaptiveLayout() {
+  const w = Math.max(240, window.innerWidth || 0);
+  const h = Math.max(200, window.innerHeight || 0);
+  const u = Math.min(w, h);
+  const clamp = (v, lo, hi) => Math.round(Math.min(Math.max(v, lo), hi));
+  const fsS = clamp(u * 0.022, 12, 26);
+  const fsM = clamp(u * 0.028, 14, 33);
+  const fsL = clamp(u * 0.036, 17, 42);
+  const el = document.documentElement;
+  el.style.setProperty("--fs-s", fsS + "px");
+  el.style.setProperty("--fs-m", fsM + "px");
+  el.style.setProperty("--fs-l", fsL + "px");
+  el.style.setProperty("--vp-w", w + "px");
+  el.style.setProperty("--vp-h", h + "px");
+  let mode = "";
+  if (w < 1100 || w / h < 1.2) mode = "narrow";
+  else if (w < 1500) mode = "tight";
+  if (mode) document.body.setAttribute("data-layout", mode);
+  else document.body.removeAttribute("data-layout");
+  S.vp = { w: w, h: h, dpr: window.devicePixelRatio || 1, screenW: screen.width || 0,
+           screenH: screen.height || 0, mode: mode || (w / h >= 2 ? "ultra" : "std"),
+           ua: navigator.userAgent };
+}
+window.applyAdaptiveLayout = applyAdaptiveLayout;
+applyAdaptiveLayout();
+let vpTimer = 0;
+const relayout = () => { clearTimeout(vpTimer); vpTimer = setTimeout(applyAdaptiveLayout, 120); };
+window.addEventListener("resize", relayout);
+window.addEventListener("orientationchange", relayout);
+
 
 /* 出声：网页版走 /api/wav（加时间戳防缓存）；APK 版由桥接层给 blob: URL */
 function playWav(url) {
@@ -1453,6 +1595,9 @@ function renderState(st) {
   /* APK 环境：系统权限状态由原生上报（WebView 的 permissions.query 永远回 prompt） */
   if (st.mic) setMic(st.mic);
   renderVersion();
+  /* 车外通道地址 + 最近一次远端提示：换车型后先看这一行 */
+  S.channel = st.channel || S.channel || null;
+  renderChPanel();
   renderChain(st.state);
 }
 
@@ -1511,8 +1656,14 @@ function renderSettings(s) {
     mb.classList.toggle("warn", !qnx);
   }
   if (chText) {
-    chText.textContent = qnx ? "已连接" : "演练中";
+    /* 换车型/换地址后，这一行就是「当前通道」；点它打开探测面板 */
+    chText.textContent = qnx
+      ? ((S.channel && S.channel.host) ? S.channel.host + ":" + S.channel.port : "已连接")
+      : "演练中";
+    chText.title = "点击查看/探测车外通道";
+    chText.style.cursor = "pointer";
     chText.style.color = qnx ? "" : "var(--warn)";
+    chText.onclick = openChSheet;
   }
   /* 开机自启 */
   const auto = !!s.autostart;
@@ -2428,6 +2579,106 @@ function startUpdatePoll() {
     else if (s.status === "failed") toast(s.error || "下载失败", true);
   }, 2000);
 }
+
+/* ---------- 车外通道探测 / 适配诊断 ----------
+   换车型（坦克500/300）时，内网地址与 root 登录方式都可能不同。
+   这里把「地址、能否登录、视口分辨率」都摆到界面上，异地车主截图就能回报。 */
+const CH_STATE = {
+  root: ["✅ root 可用", "ok"],
+  need_password: ["需密码", "warn"],
+  login_refused: ["登录被拒", "bad"],
+  tcp_only: ["仅端口开放", "warn"],
+  error: ["连接失败", "bad"]
+};
+
+function chDiagText() {
+  const vp = S.vp || {};
+  const ch = S.channel || {};
+  const lines = [];
+  lines.push("<b>屏幕</b> " + (vp.screenW || "?") + "×" + (vp.screenH || "?")
+    + " · <b>视口</b> " + (vp.w || "?") + "×" + (vp.h || "?")
+    + " · DPR " + (vp.dpr || "?"));
+  lines.push("<b>布局</b> " + (vp.mode || "?")
+    + " · <b>通道</b> " + (ch.host || "?") + ":" + (ch.port || "?"));
+  if (ch.hint) lines.push("<b>远端提示</b> <span class=\"bad\">" + esc(ch.hint) + "</span>");
+  lines.push("<b>UA</b> " + esc(vp.ua || navigator.userAgent));
+  return lines.join("<br>");
+}
+
+function renderChPanel() {
+  const ch = S.channel || {};
+  const cur = (ch.host || "—") + ":" + (ch.port || "");
+  if ($("#chCur")) $("#chCur").textContent = cur;
+  if ($("#chHost") && !$("#chHost").value) $("#chHost").value = ch.host || "";
+  if ($("#chPort") && !$("#chPort").value) $("#chPort").value = ch.port || 23;
+  if ($("#chUser") && !$("#chUser").value) $("#chUser").value = ch.user || "root";
+  if ($("#chDiag")) $("#chDiag").innerHTML = chDiagText();
+}
+
+function openChSheet() {
+  renderChPanel();
+  showSheet("#chSheet");
+}
+
+async function runChannelProbe() {
+  const btn = $("#chScan");
+  btn.disabled = true;
+  btn.textContent = "探测中…";
+  $("#chNote").textContent = "正在扫描内网 23 端口并测试登录，通常 5–20 秒…";
+  $("#chList").innerHTML = "";
+  try {
+    const r = await post("/api/channel/probe", {});
+    if (!r.ok) { $("#chNote").textContent = "探测失败：" + (r.error || "未知错误"); return; }
+    const rows = r.results || [];
+    $("#chNote").textContent = "扫描 " + r.scanned + " 个地址，" + r.reachable
+      + " 个开放 23 端口，用时 " + Math.round((r.elapsed_ms || 0) / 1000) + " 秒。";
+    if (!rows.length) {
+      $("#chList").innerHTML = "<div class=\"chnote\">没找到开放 23 端口的设备。"
+        + "该车型可能不走 QNX telnet，或需要先在车机侧开启调试服务。</div>";
+      return;
+    }
+    $("#chList").innerHTML = rows.map(row => {
+      const m = CH_STATE[row.state] || ["未知", ""];
+      return "<div class=\"chitem\"><span class=\"h\">" + esc(row.host) + ":" + row.port
+        + "<br><span class=\"chnote\" style=\"margin:0\">" + esc(row.hint || "") + "</span></span>"
+        + "<span class=\"st " + m[1] + "\">" + m[0] + "</span>"
+        + (row.state === "root"
+          ? "<button class=\"act\" data-host=\"" + esc(row.host) + "\" data-port=\"" + row.port
+            + "\" type=\"button\">使用</button>" : "")
+        + "</div>";
+    }).join("");
+    document.querySelectorAll("#chList button[data-host]").forEach(b => {
+      b.onclick = async () => {
+        const host = b.dataset.host, port = Number(b.dataset.port || 23);
+        const res = await post("/api/channel/set", { host: host, port: port });
+        if (res.ok) { toast("已切换到 " + host + ":" + port); S.channel = res; renderChPanel(); refresh(); }
+      };
+    });
+  } catch (e) {
+    $("#chNote").textContent = "探测失败：" + e;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "自动探测";
+  }
+}
+
+$("#chScan").onclick = runChannelProbe;
+$("#chSave").onclick = async () => {
+  const host = ($("#chHost").value || "").trim();
+  const port = parseInt($("#chPort").value || "23", 10) || 23;
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) { toast("请填写正确的 IP 地址", true); return; }
+  const r = await post("/api/channel/set", {
+    host: host, port: port,
+    user: ($("#chUser").value || "root").trim(),
+    pass: $("#chPass").value || ""
+  });
+  if (r.ok) { toast("已保存通道 " + host + ":" + port); S.channel = r; renderChPanel(); refresh(); }
+  else toast(r.error || "保存失败", true);
+};
+$("#chReset").onclick = async () => {
+  const r = await post("/api/channel/reset", {});
+  if (r.ok) { toast("已恢复默认通道"); S.channel = r; renderChPanel(); refresh(); }
+};
 
 /* ---------- 车外通道模式（仅 APK 环境可用） ---------- */
 $("#modeBtn").onclick = async () => {
