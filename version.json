@@ -1,5 +1,5 @@
 {
   "version": "1.1.0",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/latest",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.1.0/cartalk-v1.1.0.apk",
   "notes": "v1.1.0：收键窗输入法焦点让渡、USB 授权等待 5 分钟与三态显示、方向盘按键同步界面圆键、版本号与手动检查更新。"
 }
