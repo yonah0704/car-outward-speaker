@@ -9,8 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
-[![Tests](https://img.shields.io/badge/tests-126%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.1.0-blue)](#手动检查更新)
+[![Tests](https://img.shields.io/badge/tests-148%20passing-brightgreen)](#测试)
+[![Version](https://img.shields.io/badge/version-v1.2.2-blue)](#手动检查更新)
 
 </div>
 
@@ -51,6 +51,8 @@
 | U 盘导入 | 自动扫描 U 盘音频文件，一键导入音效库 |
 | 蓝牙手柄 | L1/R1 喊话，A/B/X 播放前三格预设，按键可现场学习改绑 |
 | 回声抑制 | 噪声门 + AGC 上限 + 环路增益守护，专治「麦克风贴着外放喇叭」的强耦合啸叫 |
+| 车内 / 车外 | 车外模式只走车外通道；演练模式只从车内扬声器出声，互不串音 |
+| 悬浮球 | 前台自动隐藏、退到后台才显示；点击开 App，长按喊话，可拖动吸边 |
 | 一键兼容 | 自动处理与车机语音助手的热键冲突（经本机 ADB 一键停用/恢复） |
 | 状态可见 | 松手监视、ADB 授权等关键状态在界面实时显示，离线时主动预警 |
 
@@ -88,7 +90,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.1.0.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.2.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -113,10 +115,19 @@ adb install -r out/cartalk.apk
 
 应用「系统与权限」卡片显示当前版本（与 APK 文件名、AndroidManifest 同源），
 点「检查更新」会查询 GitHub Releases/latest；仓库尚未发 Release 时退回读取
-`version.json`。发现新版本只会打开下载页，**不会静默下载或自动安装**。
+`version.json`。检查结果始终弹出提示框：有新版本时给出「立即更新」，
+点击后由系统 DownloadManager 后台下载，下载完成拉起系统安装界面；
+普通应用无法静默安装，最后一步仍需在车机上确认一次。
 
-发布新版本流程：改 `AndroidManifest.xml` 的 `versionCode/versionName` → 构建
-`out/cartalk-v<版本>.apk` → 在 GitHub 建 Release 并上传 APK → 更新 `version.json`。
+发布新版本流程：改 `AppVersion.java` 与 `AndroidManifest.xml` 的
+`versionCode/versionName` → 构建 `out/cartalk-v<版本>.apk` → 在 GitHub 建 Release
+并上传 APK → 更新 `version.json`。
+
+> **发布资产必须用与已装版本同签名的 APK。**
+> 仓库自带的 `build.sh` 会用本地开发密钥（或首次构建自动生成的密钥）签名，
+> 仅供源码构建调试；直接把它当 Release 资产发布，老用户覆盖安装会因签名不一致失败。
+> 官方 Release 请上传维护者本机的同签名构建产物，文件名统一为
+> `cartalk-v<版本>.apk`。
 
 ## 目标设备与约束
 
@@ -143,12 +154,29 @@ adb install -r out/cartalk.apk
 └── test/                    # 离线自检 + 合同测试 + 桥接测试
 ```
 
+## 更新日志
+
+### v1.2.2
+- 修复预设音效播放、按住说话时波形不显示；方向盘/悬浮球原生喊话也会实时显示包络
+- 方向盘语音键默认关闭，需手动开启；开启时才申请 USB 调试授权，不再每次进界面弹框
+- 修复长按方向盘语音键闪退
+- 演练模式只从车内扬声器发声，车外模式只走车外通道
+- 应用在前台时隐藏悬浮球，退回后台再显示
+- 检查更新改为结果弹窗，发现新版本可「立即更新」，下载完成自动拉起安装界面
+- 音效九格点一下即播、播完取消选中；「最近一次外放」也会记录原生喊话
+- 全界面字号统一为三档，最小档不小于音效名，右栏整体滚动
+
 ## 常见问题
 
 **Q: 为什么松手有时不结束？**
 松手检测依赖本机 ADB 监听车机按键日志。车机重启后授权会清空，界面会显示
 「松手监视：等待USB授权」；同一条连接会等你最多 5 分钟，在车机屏幕点掉
 「允许USB调试」弹框后立即恢复为「在线 · 松手即停」，不会继续误报离线。
+
+**Q: 为什么现在打开 App 不会再弹「允许USB调试」？**
+方向盘语音键默认是关闭的。需要「松手即停」时手动打开该开关，此时才会
+建立 ADB 监听并弹一次授权；点「允许」后状态直接变为「在线」，不必先长按一次。
+关闭开关会停掉监听，不再占用 ADB 连接。
 
 **Q: 开了悬浮球后别的应用弹不出键盘？**
 手柄收键窗必须拿焦点才能收到后台按键，但一直霸占焦点会让别的输入框拿不到输入法。

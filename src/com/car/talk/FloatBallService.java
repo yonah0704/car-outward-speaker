@@ -45,6 +45,9 @@ public class FloatBallService extends Service {
     private static final String TAG = "FloatBall";
     /** 给 TalkHost 查状态用：service 活着 = 球真的在屏幕上 */
     static volatile boolean running = false;
+    private static volatile FloatBallService instance;
+    /** App 在前台时只留 invisible 手柄收键窗，悬浮球本体隐藏 */
+    private volatile boolean ballVisible = true;
 
     /** 球直径：58dp 在 2736×980 的屏上只有 58px，手指很难按准，放大到 100 */
     private static final int SIZE_DP = 100;
@@ -86,8 +89,6 @@ public class FloatBallService extends Service {
     private android.app.usage.UsageStatsManager usm;
     private volatile String lastFg;
     private volatile boolean keyCatchFocusable = true;
-    /** 本车 adb 查到的输入法显示状态（键盘弹不出来时这个为 true） */
-    private volatile boolean imeVisible;
     /** 窗口外触摸后的临时让焦截止时间；adb 离线时也要保证键盘能用 */
     private volatile long yieldUntil;
     private Thread yieldThread;
@@ -107,6 +108,22 @@ public class FloatBallService extends Service {
             return Settings.canDrawOverlays(c);
         }
         return true;
+    }
+
+    /** App 前台隐藏悬浮球本体，退到后台再显示；手柄收键窗不受影响 */
+    public static void setBallVisible(boolean show) {
+        FloatBallService s = instance;
+        if (s == null) return;
+        s.ui.post(new Runnable() {
+            @Override public void run() {
+                FloatBallService self = instance;
+                if (self == null || self.ball == null) return;
+                self.ballVisible = show;
+                self.ball.setVisibility(show ? View.VISIBLE : View.GONE);
+                self.ball.setEnabled(show);
+                Log.w(TAG, show ? "App 已退后台：悬浮球显示" : "App 在前台：悬浮球隐藏");
+            }
+        });
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -149,6 +166,7 @@ public class FloatBallService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
         if (!canDraw(this)) {
             Log.w(TAG, "skip: 没有 SYSTEM_ALERT_WINDOW");
             stopSelf();
@@ -166,7 +184,7 @@ public class FloatBallService extends Service {
 
     /* ---- 焦点让渡的实现 ---- */
 
-    /** 每 2 秒查一次前台应用 + 输入法显示状态，决定收键窗是否让焦。 */
+    /** 每 2 秒查一次前台应用，决定收键窗是否让焦（不再用 adb 查输入法）。 */
     private void startFocusYield() {
         try {
             usm = (android.app.usage.UsageStatsManager)
@@ -181,11 +199,11 @@ public class FloatBallService extends Service {
                     String fg = pollForeground();
                     if (fg == null && usm != null && !warnedNoPerm) {
                         warnedNoPerm = true;
-                        Log.w(TAG, "读不到前台应用（需 appops GET_USAGE_STATS），只用输入法状态和窗口外触摸让焦");
+                        Log.w(TAG, "读不到前台应用（需 appops GET_USAGE_STATS），只用窗口外触摸让焦");
                     }
-                    imeVisible = pollImeVisible();
-                    boolean yield = imeVisible
-                            || System.currentTimeMillis() < yieldUntil
+                    /* 不再用 adb 查输入法：那条路每开连接都会弹
+                       USB 授权框。键盘优先改由 ACTION_OUTSIDE 即时让焦。 */
+                    boolean yield = System.currentTimeMillis() < yieldUntil
                             || (fg != null && inYieldList(fg));
                     setKeyCatchFocusable(!yield);
                     try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
@@ -196,22 +214,6 @@ public class FloatBallService extends Service {
         yieldThread.start();
         Log.w(TAG, "焦点让渡线程已启动（输入法/视频应用/窗口外触摸），名单="
                 + java.util.Arrays.toString(FOCUS_YIELD_PKGS));
-    }
-
-    /**
-     * 用本车 adb 查输入法是否正在显示。这是系统级状态，普通 App 的
-     * InputMethodManager.isAcceptingText() 只看自己进程，看不到别的输入框。
-     * 查询失败时保持上次值（而不是误判「没键盘」把焦点抢回来）。
-     */
-    private boolean pollImeVisible() {
-        try {
-            String out = LocalAdb.runQuiet(getApplicationContext(), "dumpsys input_method");
-            return out.contains("mInputShown=true")
-                    || out.contains("mInputVisible=true")
-                    || out.contains("mShowRequested=true");
-        } catch (Throwable t) {
-            return imeVisible;
-        }
     }
 
     /** 用 UsageEvents 的 MOVE_TO_FOREGROUND/ACTIVITY_RESUMED（type=1）追踪前台包名。
@@ -357,6 +359,7 @@ public class FloatBallService extends Service {
                 }
                 try { wm.updateViewLayout(ball, lp); } catch (Exception ignore) { }
                 Log.w(TAG, "悬浮球已就位 x=" + lp.x + " y=" + lp.y + " 屏宽=" + w);
+                if (BoardActivity.isForeground()) setBallVisible(false);
             }
         });
 
@@ -543,6 +546,7 @@ public class FloatBallService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (instance == this) instance = null;
         running = false;
         if (yieldThread != null) yieldThread.interrupt();
         ui.removeCallbacksAndMessages(null);

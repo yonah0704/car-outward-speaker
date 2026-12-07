@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.car.talk"
-    android:versionCode="2"
-    android:versionName="1.1.0">
+    android:versionCode="14"
+    android:versionName="1.2.2">
 
     <!-- 车机 Android 9 对 targetSdk<4 的 app 强制小窗兼容模式（窗口只有 810×320），
          导致 WebView 显示不全。明确声明 targetSdk 28 恢复正常全屏。 -->
@@ -28,6 +28,8 @@
          读不到前台应用，收键窗保持可聚焦（手柄键优先，代价是记录仪可能空白）。 -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- 检查更新后下载完 APK 自动拉起系统安装界面（仍需用户在系统安装器确认一次） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- 探索下一版 V8 声浪：读取 Vehicle HAL 油门开度。
          CAR_INFO/CAR_POWERTRAIN 是 normal，安装即授予；CAR_SPEED 是 dangerous 需运行时申请。
@@ -77,6 +79,15 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 更新下载完成：自动拉起系统安装界面 -->
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>
         </receiver>
 

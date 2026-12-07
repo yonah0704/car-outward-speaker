@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
  * QNX root telnet 客户端（纯自研实现）。
  *
  * 原理（已实机验证）：
- *  1. QNX 侧 QNX_HOST:23 是标准 telnetd（车机内部网段地址，随车型/网络配置而异）
+ *  1. QNX 侧 193.18.1.200:23 是标准 telnetd，root 无密码
  *  2. telnet 握手：对服务端 DO 回 WONT、WILL 回 DONT（全部拒绝选项），
  *     daemon 即给出 login: 提示（此前回 WILL/SB 会卡死）
  *  3. 传输二进制：先 stty raw，再 dd bs=1 count=N 精确接收；

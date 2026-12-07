@@ -48,6 +48,9 @@ public class BoardActivity extends Activity {
     /** 页面是否在前台：后台用方向盘键喊话时，松手要弹文字提示；前台只点亮按钮 */
     private static volatile boolean foreground;
     public static boolean isForeground() { return foreground; }
+    /** 页面尚未加载完时先记下原生 PTT 状态，页面 handshake 时补发，避免方向键白按 */
+    private volatile boolean pttPending;
+    private volatile String pttSource = "";
     /** 页面 file input 的系统选择器回调，选完必须回吐，否则下次点击无响应 */
     private android.webkit.ValueCallback<android.net.Uri[]> fileCb;
 
@@ -80,12 +83,9 @@ public class BoardActivity extends Activity {
         host = new TalkHost(this);
         web.addJavascriptInterface(host, TalkHost.NAME);
 
-        /* 方向盘语音键已开启 → 拉起「松开」监视器（按住说话 · 松手结束）。
-           开关切换时的启停在 TalkHost.doSettings 里。 */
-        if (getSharedPreferences("cartalk", MODE_PRIVATE)
-                .getBoolean(VrKeyReceiver.PREF_KEY, false)) {
-            VrKeyUpMonitor.start(this);
-        }
+        /* 绝不在这里启动 ADB 监视器：本 ROM 每条新 adb 连接都会弹一次
+           「允许USB调试」，进主界面就弹是严重 bug。监视器改为真正按下
+           方向盘/悬浮球 PTT 时才在 BallTalk.begin 里懒启动。 */
 
         // 后台预热两条 QNX telnet 连接：一次握手要 2.7 秒，不能算在用户按下之后
         LiveTalk.warmup();
@@ -133,6 +133,9 @@ public class BoardActivity extends Activity {
            上仍会用旧 disk cache（实测换包后界面毫无变化，排查极费时间），
            给 URL 带一个随进程启动变化的版本号，让缓存 key 必然不同。
            serve() 里已剥掉 query，不影响资源定位。 */
+        /* 每次冷启动清 WebView HTTP 缓存：换 APK 后不能显示旧页面。
+           只清 WebView 缓存，绝不动 SharedPreferences / 音效库数据。 */
+        web.clearCache(true);
         web.loadUrl(PAGE + "?v=" + android.os.Process.myPid());
 
         // adb 自检入口：am start -n com.car.talk/.BoardActivity --es test play
@@ -183,6 +186,20 @@ public class BoardActivity extends Activity {
             getSharedPreferences("cartalk", MODE_PRIVATE)
                     .edit().putBoolean(VrKeyReceiver.PREF_KEY, on).apply();
             Log.w("BoardActivity", "方向盘语音键开关 = " + on);
+            finish();
+        }
+        /* 诊断：模拟用户手动打开方向盘语音键（走和界面开关相同的 /api/settings） */
+        if (test != null && "vrkey:on".equals(test)) {
+            Log.w("VrKeyTest", host.call("{\"path\":\"/api/settings\",\"body\":{\"vrkey\":true},\"id\":999}"));
+            finish();
+        }
+        /* 检查更新自检：am start ... --es test update:check，抓 App 内真实错误 */
+        if (test != null && "update:check".equals(test)) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    Log.w("CarTalkUpdate", "CHECK=" + UpdateChecker.check(getApplicationContext()));
+                }
+            }, "update-check").start();
             finish();
         }
         /* 一键修复自检：直接走 Iccoa.startFix（系统 API → 本车 adb → 屏幕授权）。
@@ -582,11 +599,13 @@ public class BoardActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        FloatBallService.setBallVisible(false);
         if (host != null) host.onHostResume();
     }
 
     @Override protected void onPause() {
         foreground = false;
+        FloatBallService.setBallVisible(true);
         super.onPause();
     }
 
@@ -595,18 +614,29 @@ public class BoardActivity extends Activity {
      * 走 evaluateJavascript 而不是页面轮询：500ms 起喊、松手即停都要即时反馈。
      */
     void notifyPtt(final boolean active, final String source) {
+        pttPending = active;
+        pttSource = source == null ? "" : source;
         runOnUiThread(new Runnable() {
-            @Override public void run() {
-                if (web == null) return;
-                String src = source == null ? "" : source.replace("\\", "\\\\").replace("\"", "\\\"");
-                try {
-                    web.evaluateJavascript("window.onNativePtt && window.onNativePtt("
-                            + active + ",\"" + src + "\")", null);
-                } catch (Throwable t) {
-                    Log.w(TAG, "同步方向盘喊话状态失败: " + t);
-                }
-            }
+            @Override public void run() { pushPttToPage(); }
         });
+    }
+
+    /** 页面加载完/从后台回来时主动拉一次原生 PTT 状态，补上 evaluateJavascript 的时机缺口 */
+    void syncPttToPage() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() { pushPttToPage(); }
+        });
+    }
+
+    private void pushPttToPage() {
+        if (web == null) return;
+        String src = pttSource.replace("\\", "\\\\").replace("\"", "\\\"");
+        try {
+            web.evaluateJavascript("window.onNativePtt && window.onNativePtt("
+                    + pttPending + ",\"" + src + "\")", null);
+        } catch (Throwable t) {
+            Log.w(TAG, "同步方向盘喊话状态失败: " + t);
+        }
     }
 
     @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
@@ -622,6 +652,7 @@ public class BoardActivity extends Activity {
 
     @Override protected void onDestroy() {
         foreground = false;
+        FloatBallService.setBallVisible(true);
         super.onDestroy();
         if (host != null) host.shutdown();
         if (web != null) {

@@ -88,6 +88,8 @@ public class TalkHost {
 
     // ---- 流式会话 ----
     private volatile LiveTalk live;
+    /** 演练模式下走车内扬声器的 AudioTrack（与车外 LiveTalk 互斥） */
+    private volatile LocalSpeaker localSpeaker;
     private volatile boolean sessionOpen = false;
     /** 是否还接受新分片。松手后立刻置 false，但 sessionOpen 要等队列播完才关，
         否则 worker 会在 poll 超时时提前退出，把已入队的分片全丢掉。 */
@@ -158,6 +160,22 @@ public class TalkHost {
     private volatile boolean nativePtt;
     private volatile String nativePttSource = "";
 
+    /** 原生 PTT（悬浮球/方向盘）也遵循演练/车外通道选择 */
+    static boolean isSandbox() {
+        TalkHost h = CURRENT;
+        return h != null && SAND.equals(h.mode);
+    }
+
+    /** 原生 PTT（方向盘/悬浮球）结束时也记入「最近一次外放」，页面 2 秒内可见 */
+    static void markLastPtt(long ms) {
+        TalkHost h = CURRENT;
+        if (h == null) return;
+        h.lastMode = "ptt";
+        h.lastLabel = "语音喊话";
+        h.lastMs = ms;
+        h.triggerCount++;
+    }
+
     static void setNativePtt(boolean active, String source) {
         TalkHost h = CURRENT;
         if (h == null) return;
@@ -189,6 +207,14 @@ public class TalkHost {
             if (body == null) body = new JSONObject();
 
             if ("/api/state".equals(path)) return sync(stateJson());
+            /* 页面加载完主动握手：补发方向盘喊话状态，避免原生回调早于 JS 注册 */
+            if ("/api/ptt/native".equals(path)) {
+                if (ui != null) ui.syncPttToPage();
+                JSONObject p = new JSONObject();
+                p.put("active", nativePtt);
+                p.put("source", nativePtt ? nativePttSource : "");
+                return sync(ok().put("ptt", p));
+            }
 
             if ("/api/play".equals(path)) {
                 final String content = body.optString("content", "preset_p1");
@@ -274,10 +300,12 @@ public class TalkHost {
                         return UpdateChecker.check(app);
                     }
                 }, jsId);
-            if ("/api/update/open".equals(path)) {
-                final String url = body.optString("url", "");
-                return sync(openUrl(url));
-            }
+            /* 用户点「后台下载」后才入队；不打开下载页、不自动安装 */
+            if ("/api/update/download".equals(path))
+                return sync(UpdateDownloader.enqueue(app,
+                        body.optString("url", ""), body.optString("version", "")));
+            if ("/api/update/status".equals(path))
+                return sync(UpdateDownloader.status(app));
 
             /* ---- 快捷键（喊话 1 路 + 音效 3 路） ---- */
             if ("/api/padkey/learn".equals(path)) {
@@ -529,7 +557,7 @@ public class TalkHost {
         synchronized (playLock) {
             if (!"IDLE".equals(state)) return errObj("上一次喊话尚未恢复现场");
 
-            byte[] wav;
+            byte[] wav, pcm;
             String label;
             /* content 有两种写法：
                  "slot3" → 播第 3 格绑定的音效（界面点格子走这条）
@@ -543,7 +571,8 @@ public class TalkHost {
             if (snd == null) return errObj("这一格还没选音效，或者音效已被删除");
             /* 预设音效是一次性播放、不成闭环，可以用 peakTarget 直接定绝对电平。
                档位 0~10 → 峰值 0~1.0，与实时链路每档的 dB 斜率一致。 */
-            wav = WavUtil.pcmToWav(normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0), RATE);
+            pcm = normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0);
+            wav = WavUtil.pcmToWav(pcm, RATE);
             label = snd.name;
 
             long t0 = System.currentTimeMillis();
@@ -562,11 +591,11 @@ public class TalkHost {
                     state = "PLAYING";
                     q.uploadAndPlayOnce(wav, null);
                 } else {
-                    // 演练：只做完整的处理与状态流转，不出声（办公室自测用）
+                    /* 演练：只从车内扬声器出声，绝不下发 QNX（车外静音） */
                     state = "TALK_MUTED";
                     state = "MUTE_APPLY";
                     state = "PLAYING";
-                    Thread.sleep(300);
+                    LocalSpeaker.playOnce(pcm, RATE);
                 }
                 state = "RESTORING";
             } catch (Exception e) {
@@ -680,20 +709,6 @@ public class TalkHost {
      * 页面每 4 秒 refresh()，从设置页返回后状态块自动更新为最新 enabled 值。
      * 不在开关切换时自动调它：自动翻转成 enabled 会让下次开启又撞上 Carlink。
      */
-    /** 打开 GitHub 下载页/Release 页：更新动作完全由用户手动完成 */
-    JSONObject openUrl(String url) {
-        try {
-            if (url == null || !url.startsWith("https://"))
-                return errObj("下载地址无效");
-            Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            app.startActivity(it);
-            return ok();
-        } catch (Exception t) {
-            return errObj("打不开下载页: " + msg(t));
-        }
-    }
-
     JSONObject openIccoaAppInfo() {
         try {
             Intent it = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -744,18 +759,30 @@ public class TalkHost {
     private JSONObject doSessionStart() throws Exception {
         if (!enabled) return errObj("喊话音效已关闭");
         if (sessionOpen) return errObj("已有一个喊话会话在进行");
-        if (!QNX.equals(mode)) return errObj("演练模式不出声，请先切到真机通道");
 
         state = "MUTE_PREP";
-        LiveTalk s = new LiveTalk();
-        try {
+        LiveTalk s = null;
+        if (QNX.equals(mode)) {
+            s = new LiveTalk();
+            try {
+                state = "TALK_MUTED";
+                s.start();
+                state = "MUTE_APPLY";
+            } catch (Exception e) {
+                state = "IDLE";
+                try { s.stop(); } catch (Exception ignore) {}
+                return errObj("车外通道接管失败：" + msg(e));
+            }
+        } else {
+            /* 演练：车内扬声器出声，不建 QNX 会话，车外绝不响 */
             state = "TALK_MUTED";
-            s.start();
-            state = "MUTE_APPLY";
-        } catch (Exception e) {
-            state = "IDLE";
-            try { s.stop(); } catch (Exception ignore) {}
-            return errObj("车外通道接管失败：" + msg(e));
+            try {
+                localSpeaker = new LocalSpeaker(STREAM_RATE);
+                state = "MUTE_APPLY";
+            } catch (Exception e) {
+                state = "IDLE";
+                return errObj("车内扬声器不可用：" + msg(e));
+            }
         }
 
         live = s;
@@ -783,7 +810,7 @@ public class TalkHost {
         feedThread.start();
 
         JSONObject o = ok();
-        o.put("mode", "qnx");
+        o.put("mode", mode);
         o.put("state", state);
         return o;
     }
@@ -822,6 +849,7 @@ public class TalkHost {
     private void feedLoop() {
         // 会话专属引用：收尾时 live 会被置空，用字段会 NPE 并让线程莫名其妙死掉
         final LiveTalk s = live;
+        final LocalSpeaker spk = localSpeaker;
         while (true) {
             Feed f;
             try {
@@ -861,7 +889,8 @@ public class TalkHost {
                 if (recIn != null) {
                     try { recIn.write(in8); recOut.write(out); } catch (Exception ignore) {}
                 }
-                s.push(out, STREAM_RATE);
+                if (s != null) s.push(out, STREAM_RATE);
+                else if (spk != null) spk.write(out);   // 演练：车内扬声器
                 sessionChunks++;
                 sessionFrames += f.pcm.length / 2;
                 if (sessionChunks % 2 == 1) {  // 别每片都刷，日志会淹
@@ -915,6 +944,8 @@ public class TalkHost {
         int dropped = sessionDropped;
         LiveTalk s = live;
         live = null;
+        LocalSpeaker spk = localSpeaker;
+        localSpeaker = null;
         /* 把本场标定出的往返延迟留给下一次会话（同一台车是常数）。
            没有它，每次按下后的头 1.2 秒 AEC 都是关的 —— 那正好是第一圈回声
            回来的时候，听起来就是「按一下总能听到一点点」。 */
@@ -934,9 +965,14 @@ public class TalkHost {
 
         String error = null;
         try {
-            s.stop();
+            if (s != null) s.stop();
         } catch (Exception e) {
             error = msg(e);
+        }
+        try {
+            if (spk != null) spk.stop();
+        } catch (Exception e) {
+            Log.w(TAG, "车内扬声器收尾失败: " + msg(e));
         }
 
         state = "RESTORING";
@@ -997,24 +1033,12 @@ public class TalkHost {
         if (body.has("autostart")) e.putBoolean("autostart", body.optBoolean("autostart"));
         if (body.has("vrkey")) {
             boolean on = body.optBoolean("vrkey");
-            boolean was = sp.getBoolean(VrKeyReceiver.PREF_KEY, false);
             e.putBoolean(VrKeyReceiver.PREF_KEY, on);
             if (!on) VrKeyReceiver.stopCurrent();  // 关掉时顺手收尾
-            /* 松开监视器随开关启停：开 → 常驻 logcat 流盯 action=3（松手立即结束）；
-               关 → 停流省电。 */
-            if (on != was) {
-                if (on) VrKeyUpMonitor.start(app); else VrKeyUpMonitor.stop();
-            }
-            /* 开关切换后 ICCOA 的期望状态 = !on（开喊话→停用 ICCOA；关喊话→恢复）。
-               期望不符就自动触发一键修复（先试系统 API，失败走本车 adb，
-               首次弹屏幕授权框）。只在真实切换时触发；startFix 内部自带
-               isAlive 防重入。 */
-            if (on != was) {
-                boolean desiredIccoa = !on;
-                if (Iccoa.isEnabled(app) != desiredIccoa) {
-                    Iccoa.startFix(app, desiredIccoa);
-                }
-            }
+            /* 用户手动开启方向盘键时立即初始化松手监视：本 ROM 会弹一次
+               「允许USB调试」，点允许后状态直接变在线，不用先长按一次。 */
+            if (on) VrKeyUpMonitor.start(app); else VrKeyUpMonitor.stop();
+            /* ICCOA 不随开关自动翻转：那条修复路也走 adb，别再额外弹框。 */
         }
         if (body.has("theme")) e.putString("theme", body.optString("theme"));
         e.apply();
@@ -1329,6 +1353,13 @@ public class TalkHost {
         }
         sp.edit().putBoolean("vol_v2_migrated", true).apply();
         WavUtil.volumeLevel = saved;
+        /* 首次进入/老版本升级：方向盘语音键默认关闭，必须由用户手动开启。
+           开启时才初始化松手监视（那会弹一次 USB 调试授权，用户明确要求）。 */
+        if (!sp.getBoolean("vrkey_default_off_v2", false)) {
+            sp.edit().putBoolean(VrKeyReceiver.PREF_KEY, false)
+                    .putBoolean("vrkey_default_off_v2", true).apply();
+            VrKeyUpMonitor.stop();
+        }
         mode = sp.getString("mode", QNX);
         Log.w(TAG, "设置恢复 车外音量档位=" + WavUtil.volumeLevel
                 + " 线性增益=" + String.format("%.2f", WavUtil.outputGain())

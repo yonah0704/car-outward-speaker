@@ -49,6 +49,11 @@ public final class VrKeyUpMonitor {
 
     public static void start(Context ctx) {
         synchronized (LOCK) {
+            /* 已在线或正在等授权就不要重建连接：本 ROM 每建一次连接弹一次框 */
+            if (online || LocalAdb.isAuthPending()) {
+                Log.w(TAG, "监视器已在线/等授权，跳过重复启动");
+                return;
+            }
             gen++;
             closeAll();
             final int myGen = gen;
@@ -72,7 +77,12 @@ public final class VrKeyUpMonitor {
 
     private static void closeAll() {
         synchronized (LIVE) {
-            for (LocalAdb.StreamConn c : LIVE) c.close();
+            /* c.close() 的回调会从 LIVE 里删自己：直接 for-each 会
+               ConcurrentModificationException（实车长按方向盘闪退的根因）。
+               先复制快照再逐个关。 */
+            java.util.List<LocalAdb.StreamConn> snap =
+                    new java.util.ArrayList<LocalAdb.StreamConn>(LIVE);
+            for (LocalAdb.StreamConn c : snap) c.close();
             LIVE.clear();
         }
         online = false;

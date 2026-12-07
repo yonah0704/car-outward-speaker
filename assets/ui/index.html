@@ -22,6 +22,8 @@
     /* 车机遮挡补偿：若左侧 dock / 顶部状态栏是覆盖在画面上的（而非已从可用区扣除），
        把这两个值改成实际占用像素，例如 --inset-left:144px; --inset-top:100px */
     --inset-left:0px; --inset-top:0px; --inset-right:0px; --inset-bottom:0px;
+    /* 全界面只用三档字号；最小档对齐九格音效名 */
+    --fs-s:11px; --fs-m:13px; --fs-l:18px;
   }
   :root[data-theme="blue"]{
     --accent:#58a6ff; --accent-dim:#2f6cb0; --accent-rgb:88,166,255;
@@ -52,12 +54,12 @@
         background:linear-gradient(150deg,#123039,#0b1a1f);display:grid;place-items:center}
   .mark i{width:13px;height:13px;border-radius:50%;border:2px solid var(--accent);display:block;
           box-shadow:0 0 12px rgba(var(--accent-rgb),.25)}
-  h1{font-size:18.5px;font-weight:600;letter-spacing:.06em}
-  .sub{font-size:11.5px;color:var(--muted);letter-spacing:.02em;margin-top:2px}
+  h1{font-size:var(--fs-m);font-weight:600;letter-spacing:.06em}
+  .sub{font-size:var(--fs-s);color:var(--muted);letter-spacing:.02em;margin-top:2px}
   .sub b{color:var(--accent);font-weight:600}
   .status{display:flex;align-items:center;gap:9px}
   .pill{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;
-        border:1px solid var(--line);background:rgba(12,26,31,.8);font-size:12px;color:var(--muted)}
+        border:1px solid var(--line);background:rgba(12,26,31,.8);font-size:var(--fs-s);color:var(--muted)}
   .dot{width:7px;height:7px;border-radius:50%;background:#3c5d5c;transition:.25s;flex:none}
   .dot.on{background:var(--accent);box-shadow:0 0 9px var(--accent)}
   .dot.busy{background:var(--amber);box-shadow:0 0 9px rgba(255,196,107,.7);animation:blink .7s infinite}
@@ -87,12 +89,12 @@
   .head{display:flex;align-items:center;gap:8px;margin-bottom:11px;flex:none}
   .head em{width:3px;height:12px;border-radius:2px;background:var(--accent);display:block;
            box-shadow:0 0 8px rgba(var(--accent-rgb),.35)}
-  .head h2{font-size:12px;font-weight:600;letter-spacing:.14em;color:#9fc4bd}
-  .head span{margin-left:auto;font-size:10px;color:var(--muted);letter-spacing:.06em}
+  .head h2{font-size:var(--fs-s);font-weight:600;letter-spacing:.14em;color:#9fc4bd}
+  .head span{margin-left:auto;font-size:var(--fs-s);color:var(--muted);letter-spacing:.06em}
   /* 标题右侧的可点入口（音效库的「管理」） */
   .head-act{margin-left:auto;flex:none;padding:4px 11px;border-radius:999px;cursor:pointer;
             border:1px solid var(--accent-dim);background:rgba(var(--accent-rgb),.1);
-            color:var(--accent);font:inherit;font-size:11px;letter-spacing:.04em;transition:.16s}
+            color:var(--accent);font:inherit;font-size:var(--fs-s);letter-spacing:.04em;transition:.16s}
   .head-act:hover{background:rgba(var(--accent-rgb),.2)}
   .head-act:active{transform:scale(.96)}
 
@@ -100,8 +102,8 @@
   .switcher{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;
             border:1px solid var(--line-soft);background:rgba(8,20,24,.55);flex:none}
   .switcher .txt{flex:1;min-width:0}
-  .switcher strong{display:block;font-size:13.5px;font-weight:600;letter-spacing:.03em}
-  .switcher small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+  .switcher strong{display:block;font-size:var(--fs-s);font-weight:600;letter-spacing:.03em}
+  .switcher small{display:block;font-size:var(--fs-s);color:var(--muted);margin-top:2px}
   /* ---------- 开关：深色轨道 + 实心圆球 ----------
      球径跟**高度**走，位移 = 宽 - 高，于是球正好左右各留 2px、稳稳贴在两端。
      之前写成 width:calc(100% - 4px) 是拿轨道宽度当球径，球被撑得跟轨道一样宽，
@@ -121,24 +123,24 @@
   .stats{margin-top:10px;display:grid;gap:1px;border-radius:11px;overflow:hidden;
          border:1px solid var(--line-soft);background:var(--line-soft);flex:none}
   .row{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;
-       background:rgba(8,20,24,.72);font-size:12px}
+       background:rgba(8,20,24,.72);font-size:var(--fs-s);}
   .row span{color:var(--muted)}
   .row b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
   .row b.acc{color:var(--accent)}
-  .note{margin-top:11px;padding-top:10px;font-size:10.5px;line-height:1.65;color:var(--muted);
+  .note{margin-top:11px;padding-top:10px;font-size:var(--fs-s);line-height:1.65;color:var(--muted);
         border-top:1px dashed var(--line-soft);flex:none}
   .note b{color:#9fc4bd;font-weight:600}
   .cut{margin-top:auto;padding-top:10px;flex:none}
-  .cut-t{font-size:9.5px;letter-spacing:.12em;color:#6b8d8b;margin-bottom:7px}
+  .cut-t{font-size:var(--fs-s);letter-spacing:.12em;color:#6b8d8b;margin-bottom:7px}
   .chips{display:flex;flex-wrap:wrap;gap:4px}
-  .chips span{font-size:9.5px;padding:2px 6px;border-radius:5px;color:#5d7d7a;
+  .chips span{font-size:var(--fs-s);padding:2px 6px;border-radius:5px;color:#5d7d7a;
               border:1px dashed #26423f;background:rgba(10,22,26,.5);white-space:nowrap}
 
   /* ---------- 音效库 ---------- */
   /* 9 格固定 3×3：这是「预留 9 个预设音效位置」的物理体现，
      换机型只改字号，列数不跟着变，否则格子会从 9 个变成 10 个空位。 */
   .grid-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none}
-  .tiles-tip{margin-top:8px;font-size:10px;color:var(--muted);letter-spacing:.02em;line-height:1.5}
+  .tiles-tip{margin-top:8px;font-size:var(--fs-s);color:var(--muted);letter-spacing:.02em;line-height:1.5}
   .tiles-tip b{color:var(--accent-dim);font-weight:600}
   .tile{position:relative;display:flex;align-items:center;gap:8px;text-align:left;
         padding:9px 9px 9px 10px;border-radius:11px;cursor:pointer;
@@ -153,11 +155,11 @@
   /* 九格放大后名字改成最多两行：长音效名（中文/英文/下划线混排）不再被单行
      省略号截断。Chromium 66 认 -webkit-line-clamp；max-height 兜底保证
      「名字 + 编号/时长」始终落在同一格内，不会把 .mt 挤出卡片。 */
-  .tile .nm{font-size:11px;font-weight:600;letter-spacing:0;
+  .tile .nm{font-size:var(--fs-s);font-weight:600;letter-spacing:0;
             display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
             overflow:hidden;white-space:normal;overflow-wrap:break-word;
             word-break:normal;line-height:1.28;max-height:2.56em}
-  .tile .mt{margin-top:4px;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted);
+  .tile .mt{margin-top:4px;display:flex;align-items:center;gap:6px;font-size:var(--fs-s);color:var(--muted);
             white-space:nowrap;overflow:hidden}
   /* 每格右侧的 ▶ 只是视觉提示；整格都是点击区，行车中不用瞄小图标 */
   .mini-play{flex:none;width:32px;height:32px;border-radius:50%;cursor:default;pointer-events:none;padding:0;
@@ -170,49 +172,58 @@
   .tile.playing .mini-play{background:var(--accent);border-color:var(--accent);color:#04120f}
   .tile.slot{position:relative}
   /* 格子编号：九格里必须一眼看出「这是第几格」，否则喊话时说不清要点哪个 */
-  .tile .idx{flex:none;width:14px;height:14px;border-radius:4px;display:grid;place-items:center;
-             font-size:9px;line-height:1;font-variant-numeric:tabular-nums;
+  .tile .idx{flex:none;width:2.6vh;height:2.6vh;min-width:17px;min-height:17px;border-radius:4px;display:grid;place-items:center;
+             font-size:var(--fs-s);line-height:1;font-variant-numeric:tabular-nums;
              color:#7fa8a3;border:1px solid #23484c;background:rgba(20,44,48,.7)}
   .tile.empty{border-style:dashed;border-color:#26505a;color:var(--muted);background:rgba(8,20,24,.42)}
   .tile.empty .tl-main{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
-  .tile.empty .plus{font-size:16px;line-height:1;color:var(--accent-dim)}
+  .tile.empty .plus{font-size:var(--fs-m);line-height:1;color:var(--accent-dim)}
   .tile.empty:hover{color:var(--text);border-color:var(--accent-dim)}
-  .libfoot{margin-top:8px;font-size:10px;color:var(--muted);flex:none}
+  .libfoot{margin-top:8px;font-size:var(--fs-s);color:var(--muted);flex:none}
   /* 九格右上角：被音效快捷键绑定的那一格挂小徽标（数字 = 第几个音效快捷键） */
   .pkbadges{position:absolute;top:3px;right:3px;display:grid;grid-auto-flow:column;
             grid-auto-columns:max-content;gap:2px;z-index:2;pointer-events:none}
-  .pkbadges i{width:13px;height:13px;border-radius:4px;display:grid;place-items:center;
-              font-style:normal;font-size:9px;line-height:1;font-weight:700;
+  .pkbadges i{width:2.6vh;height:2.6vh;min-width:17px;min-height:17px;border-radius:4px;display:grid;place-items:center;
+              font-style:normal;font-size:var(--fs-s);line-height:1;font-weight:700;
               color:#04120f;background:var(--amber);box-shadow:0 0 6px rgba(255,196,107,.35)}
 
-  /* ---------- 快捷键设置（替换原来的「外放流程」列） ---------- */
+  /* ---------- 快捷键设置：主界面只留一个入口，详情进二级菜单 ---------- */
+  .pad-entry{width:100%;flex:1;min-height:88px;border-radius:12px;cursor:pointer;
+             border:1px solid var(--line);background:rgba(8,20,24,.55);
+             color:var(--text);font-family:inherit;display:flex;flex-direction:column;
+             align-items:center;justify-content:center;padding:10px;outline:none;
+             -webkit-tap-highlight-color:transparent}
+  .pad-entry:hover:not(:disabled){border-color:var(--accent-dim);background:rgba(var(--accent-rgb),.08)}
+  .pad-entry .ttl{font-size:var(--fs-s);font-weight:600;color:var(--accent);letter-spacing:.08em}
+  .pad-entry .sum{margin-top:7px;font-size:var(--fs-s);color:var(--muted);line-height:1.5;text-align:center}
   .pad-list{display:grid;grid-template-rows:repeat(4,auto);gap:8px;overflow:auto;min-height:0;flex:1}
   .pad-row{border:1px solid var(--line-soft);border-radius:10px;padding:8px 9px;
            background:rgba(8,20,24,.55);display:grid;gap:6px;flex:none}
   .pad-row.learning{border-color:var(--amber);box-shadow:0 0 0 1px rgba(255,196,107,.2)}
   .pad-main{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px}
-  .pad-t{font-size:11px;color:#9fc4bd;font-weight:600;white-space:nowrap}
-  .pad-k{font-size:11px;color:var(--accent);text-align:right;white-space:nowrap;
+  .pad-t{font-size:var(--fs-s);color:#9fc4bd;font-weight:600;white-space:nowrap}
+  .pad-k{font-size:var(--fs-s);color:var(--accent);text-align:right;white-space:nowrap;
          overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
   .pad-k.none{color:var(--muted)}
   .pad-acts{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;gap:5px}
   .pad-act{padding:3px 7px;border-radius:6px;cursor:pointer;font-family:inherit;
-           font-size:10px;color:var(--accent);border:1px solid var(--accent-dim);
+           font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
            background:rgba(var(--accent-rgb),.08)}
   .pad-act.on{color:var(--amber);border-color:#6b5327;background:rgba(255,196,107,.11)}
   .pad-act.clr{color:var(--muted);border-color:var(--line);background:rgba(8,20,24,.6)}
   .pad-snd{width:100%;text-align:left;padding:4px 7px;border-radius:6px;cursor:pointer;
-           font-family:inherit;font-size:10px;color:var(--text);
+           font-family:inherit;font-size:var(--fs-s);color:var(--text);
            border:1px solid var(--line-soft);background:rgba(16,36,43,.8);
            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pad-snd.none{color:var(--muted);border-style:dashed}
-  .pad-tip{margin-top:7px;font-size:10px;color:var(--muted);line-height:1.5;flex:none}
+  .pad-tip{margin-top:7px;font-size:var(--fs-s);color:var(--muted);line-height:1.5;flex:none}
+  #padSheet .pad-list{max-height:62vh}
 
   .preview{margin-top:10px;flex:1;min-height:74px;border:1px solid var(--line-soft);border-radius:11px;
            background:rgba(8,20,24,.55);padding:11px 13px;display:flex;flex-direction:column;gap:8px}
   .pv-head{display:flex;align-items:baseline;gap:10px;flex:none}
-  .pv-name{font-size:13.5px;font-weight:600;letter-spacing:.02em}
-  .pv-meta{font-size:10px;color:var(--muted);font-family:ui-monospace,Menlo,monospace}
+  .pv-name{font-size:var(--fs-s);font-weight:600;letter-spacing:.02em}
+  .pv-meta{font-size:var(--fs-s);color:var(--muted);font-family:ui-monospace,Menlo,monospace}
   .wave{flex:1;display:flex;align-items:center;min-height:32px;position:relative}
   .wave svg{width:100%;height:100%;display:block;overflow:visible}
   /* 柔性波形：一条平滑曲线 + 下方渐隐填充，替代原来的柱状锯齿 */
@@ -224,7 +235,7 @@
                   stroke-dasharray:7 7}
   .wave.playing svg{animation:waveBreathe 1.6s ease-in-out infinite}
   @keyframes waveBreathe{0%,100%{opacity:.75}50%{opacity:1}}
-  .pv-note{font-size:10px;color:var(--muted);flex:none}
+  .pv-note{font-size:var(--fs-s);color:var(--muted);flex:none}
   .pv-note b{color:#9fc4bd;font-weight:600}
 
   /* ---------- 播放 / 按住说话 ---------- */
@@ -252,41 +263,41 @@
   @keyframes pulse-rec{0%,100%{box-shadow:0 0 22px rgba(255,122,122,.22)}
                        50%{box-shadow:0 0 46px rgba(255,122,122,.5)}}
   .ptt-cap{width:100%;display:flex;flex-direction:column;align-items:center;gap:7px}
-  .ptt-cap #pttLabel{font-size:10.5px;color:var(--muted);letter-spacing:.08em;
+  .ptt-cap #pttLabel{font-size:var(--fs-s);color:var(--muted);letter-spacing:.08em;
                      font-variant-numeric:tabular-nums;white-space:nowrap}
   .ptt-cap #pttLabel.hot{color:#ff9c9c}
   .meter{width:150px;max-width:100%;height:4px;border-radius:2px;background:#16303a;overflow:hidden}
   .meter i{display:block;height:100%;width:0;border-radius:2px;
            background:linear-gradient(90deg,var(--accent),var(--amber));transition:width .06s linear}
   .sliders{width:100%;display:grid;gap:10px}
-  .sl label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:5px}
+  .sl label{display:flex;justify-content:space-between;font-size:var(--fs-s);color:var(--muted);margin-bottom:5px}
   .sl label b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
   input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;outline:none;
         background:linear-gradient(90deg,var(--accent-dim) 0%,var(--accent-dim) 50%,#16303a 50%,#16303a 100%)}
   input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
         background:var(--accent);box-shadow:0 0 10px rgba(var(--accent-rgb),.3);cursor:pointer;border:2px solid #06110f}
   .avas{display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:9px;
-        border:1px solid var(--line-soft);background:rgba(8,20,24,.6);font-size:11px;color:var(--muted)}
-  .avas b{font-weight:600;color:var(--accent);font-size:10.5px}
+        border:1px solid var(--line-soft);background:rgba(8,20,24,.6);font-size:var(--fs-s);color:var(--muted)}
+  .avas b{font-weight:600;color:var(--accent);font-size:var(--fs-s);}
   .avas.supp{border-color:rgba(var(--accent-rgb),.3);background:rgba(var(--accent-rgb),.06)}
   .lastrun{width:100%;border:1px solid var(--line-soft);border-radius:10px;padding:9px 11px;
            background:rgba(8,20,24,.5)}
-  .lr-t{font-size:9.5px;letter-spacing:.12em;color:var(--muted);margin-bottom:6px}
-  .lr-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0;font-size:11px}
+  .lr-t{font-size:var(--fs-s);letter-spacing:.12em;color:var(--muted);margin-bottom:6px}
+  .lr-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0;font-size:var(--fs-s);}
   .lr-row span{color:var(--muted);flex:none}
   .lr-row b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mono{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:-.02em}
+  .mono{font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-s);letter-spacing:-.02em}
 
   /* ---------- 悬浮球 ---------- */
   .ballswitch{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:11px;
               border:1px solid var(--line-soft);background:rgba(8,20,24,.55)}
   .ballswitch .txt{flex:1}
-  .ballswitch strong{display:block;font-size:12.5px;font-weight:600}
-  .ballswitch small{display:block;font-size:10px;color:var(--muted);margin-top:1px}
+  .ballswitch strong{display:block;font-size:var(--fs-s);font-weight:600}
+  .ballswitch small{display:block;font-size:var(--fs-s);color:var(--muted);margin-top:1px}
   .palette{margin-top:10px;display:flex;align-items:center;gap:8px}
-  .palette .lb{font-size:10.5px;color:var(--muted);flex:none}
+  .palette .lb{font-size:var(--fs-s);color:var(--muted);flex:none}
   .sw{display:flex;align-items:center;gap:5px;padding:4px 9px 4px 5px;border-radius:999px;cursor:pointer;
-      border:1px solid var(--line-soft);background:rgba(8,20,24,.6);color:var(--muted);font-size:10.5px;
+      border:1px solid var(--line-soft);background:rgba(8,20,24,.6);color:var(--muted);font-size:var(--fs-s);
       font-family:inherit;transition:.16s}
   .sw i{width:12px;height:12px;border-radius:50%;display:block}
   .sw.on{border-color:var(--accent-dim);color:var(--text);background:rgba(var(--accent-rgb),.08)}
@@ -296,29 +307,29 @@
             background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),
                              linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
             background-size:18px 18px}
-  .ballprev .lbl{position:absolute;left:9px;top:7px;font-size:9px;letter-spacing:.1em;color:#4e6a68}
+  .ballprev .lbl{position:absolute;left:9px;top:7px;font-size:var(--fs-s);letter-spacing:.1em;color:#4e6a68}
   .ballprev .mini{position:absolute;right:16px;top:50%;transform:translateY(-50%);width:26px;height:26px;
             border-radius:50%;border:1.5px solid var(--accent);background:rgba(var(--accent-rgb),.16);
             box-shadow:0 0 14px rgba(var(--accent-rgb),.4)}
   .ballprev .mini::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--accent);opacity:.85}
-  .ballprev .hint{position:absolute;left:9px;bottom:7px;right:58px;font-size:9px;line-height:1.35;color:#4e6a68}
+  .ballprev .hint{position:absolute;left:9px;bottom:7px;right:58px;font-size:var(--fs-s);line-height:1.35;color:#4e6a68}
 
   /* ---------- 系统与权限 ---------- */
   .sysrow{display:flex;align-items:center;justify-content:space-between;gap:8px;
-          padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:11.5px}
+          padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:var(--fs-s);}
   .sysrow:last-of-type{border-bottom:none}
   .sysrow .k{color:var(--muted);display:flex;align-items:center;gap:7px;flex:none}
   .sysrow .k i{width:5px;height:5px;border-radius:50%;background:#3c5d5c;display:block}
   .sysrow .k i.ok{background:var(--accent);box-shadow:0 0 7px rgba(var(--accent-rgb),.5)}
   .sysrow .k i.warn{background:var(--amber)}
-  .sysrow .v{color:var(--text);font-size:11px;text-align:right;flex:1;min-width:0;
+  .sysrow .v{color:var(--text);font-size:var(--fs-s);text-align:right;flex:1;min-width:0;
              white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 音源名与校验和：宽屏并排，窄列时改上下两行，避免出现半截省略号 */
   #chText i{font-style:normal}
   #chText i::after{content:" · "}
   #chText b{font-weight:inherit}
   .sysrow .act{flex:none;padding:3px 9px;border-radius:6px;cursor:pointer;font-family:inherit;
-               font-size:10px;color:var(--accent);border:1px solid var(--accent-dim);
+               font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
                background:rgba(var(--accent-rgb),.08);transition:.16s}
   .sysrow .act:hover{background:rgba(var(--accent-rgb),.16)}
   .sysrow .act:disabled{opacity:.45;cursor:default}
@@ -328,44 +339,44 @@
   /* 方向盘语音键设置面板 */
   .vrpanel{margin-top:8px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;
            background:rgba(8,20,24,.45)}
-  .vrrow{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text)}
-  .vrrow select{flex:none;font-family:inherit;font-size:11px;padding:3px 6px;color:var(--accent);
+  .vrrow{display:flex;align-items:center;gap:8px;font-size:var(--fs-s);color:var(--text)}
+  .vrrow select{flex:none;font-family:inherit;font-size:var(--fs-s);padding:3px 6px;color:var(--accent);
                 border:1px solid var(--accent-dim);border-radius:6px;background:#0d2026}
-  .vrrow .vrtip{color:var(--muted);font-size:9.5px;flex:1}
+  .vrrow .vrtip{color:var(--muted);font-size:var(--fs-s);flex:1}
   /* 状态块改用中性信息色（2026-12-05 用户实车反馈「界面有报错的黄字」）。
      普通 App 无权自动停用系统包，这里只是操作指引，不是错误告警：
      不再用琥珀色、不再写警告符号、开关切换也不再弹 toast。 */
-  .vrwarn{margin-top:7px;padding:6px 8px;border-radius:7px;font-size:10px;line-height:1.5;
+  .vrwarn{margin-top:7px;padding:6px 8px;border-radius:7px;font-size:var(--fs-s);line-height:1.5;
           color:var(--text);background:rgba(120,170,180,.08);
           border:1px solid var(--line-soft);
           display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px}
   .vrwarn.ok{color:var(--accent);background:rgba(var(--accent-rgb),.08);
              border-color:rgba(var(--accent-rgb),.26)}
   /* 命令与按钮并排一行，长命令省略显示（复制按钮给的是完整串）。 */
-  .vrwarn code{flex:1 1 60%;min-width:0;margin-top:0;color:var(--accent-dim);font-size:9.5px;
+  .vrwarn code{flex:1 1 60%;min-width:0;margin-top:0;color:var(--accent-dim);font-size:var(--fs-s);
                white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
                user-select:text;-webkit-user-select:text}
   .vrwarn button{flex:none;margin-left:0;padding:2px 7px;border-radius:6px;cursor:pointer;
-                 font-family:inherit;font-size:9.5px;color:var(--accent);
+                 font-family:inherit;font-size:var(--fs-s);color:var(--accent);
                  border:1px solid var(--accent-dim);background:rgba(var(--accent-rgb),.10)}
 
   /* 悬浮窗授权入口：只在缺 SYSTEM_ALERT_WINDOW 时出现，正常车上完全不占位 */
   .actbtn{flex:none;padding:4px 10px;border-radius:7px;cursor:pointer;font-family:inherit;
-          font-size:10.5px;color:var(--amber);border:1px solid #6b5327;
+          font-size:var(--fs-s);color:var(--amber);border:1px solid #6b5327;
           background:rgba(255,196,107,.1);transition:.16s}
   .actbtn:hover{background:rgba(255,196,107,.18)}
-  .ovhint{margin-top:7px;font-size:9.5px;line-height:1.5;color:var(--muted);display:none}
+  .ovhint{margin-top:7px;font-size:var(--fs-s);line-height:1.5;color:var(--muted);display:none}
   /* 只在未授权时允许系统卡内滚动，正常车上不动，保证零回归 */
   .card-sys.deny{overflow-y:auto}
   .ovhint button{margin-left:6px;padding:2px 7px;border-radius:6px;cursor:pointer;
-                 font-family:inherit;font-size:9.5px;color:var(--amber);
+                 font-family:inherit;font-size:var(--fs-s);color:var(--amber);
                  border:1px solid #6b5327;background:rgba(255,196,107,.1)}
 
   /* ---------- 运行时序 ---------- */
   .flow{display:flex;align-items:center;padding:4px 0 0;flex:none}
   .node{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none}
   .node i{width:10px;height:10px;border-radius:50%;border:1.5px solid #2b4d4c;background:#0b191d;transition:.22s}
-  .node span{font-size:9.5px;letter-spacing:.02em;color:#4e6c6b;white-space:nowrap}
+  .node span{font-size:var(--fs-s);letter-spacing:.02em;color:#4e6c6b;white-space:nowrap}
   .node.done i{border-color:var(--accent-dim);background:var(--accent-dim)}
   .node.done span{color:#7fb3a9}
   .node.act i{border-color:var(--accent);background:var(--accent);box-shadow:0 0 12px var(--accent);transform:scale(1.25)}
@@ -385,10 +396,10 @@
              box-shadow:0 30px 80px rgba(0,0,0,.6)}
   .sheet-head{display:flex;align-items:center;gap:10px;padding:14px 18px;flex:none;
               border-bottom:1px solid var(--line-soft)}
-  .sheet-head h3{font-size:14px;font-weight:600;letter-spacing:.1em;color:#9fc4bd}
+  .sheet-head h3{font-size:var(--fs-m);font-weight:600;letter-spacing:.1em;color:#9fc4bd}
   .sheet-head .x{margin-left:auto;width:30px;height:30px;border-radius:9px;cursor:pointer;
                  border:1px solid var(--line);background:rgba(8,20,24,.6);color:var(--muted);
-                 font:inherit;font-size:15px;line-height:1}
+                 font:inherit;font-size:var(--fs-m);line-height:1}
   .sheet-head .x:hover{color:var(--text);border-color:var(--accent-dim)}
   .sheet-body{padding:16px 18px;overflow:auto;display:grid;gap:14px;
               grid-template-columns:300px minmax(0,1fr);align-items:start}
@@ -396,19 +407,29 @@
 
   /* 上传卡 */
   .upbox{border:1px solid var(--line-soft);border-radius:12px;padding:13px;background:rgba(8,20,24,.5)}
-  .upbox .ttl{font-size:12px;letter-spacing:.1em;color:#9fc4bd;margin-bottom:9px}
+  .upbox .ttl{font-size:var(--fs-s);letter-spacing:.1em;color:#9fc4bd;margin-bottom:9px}
   .qrwrap{display:flex;flex-direction:column;align-items:center;gap:9px}
   /* 白底必须留着：二维码是原生画的黑白 PNG，深色底上图会扫不出来 */
   .qr{width:196px;height:196px;border-radius:10px;background:#fff;padding:7px;
       display:grid;place-items:center;flex:none}
   .qr img{width:100%;height:100%;display:block;image-rendering:pixelated}
   .qr.off{background:rgba(8,20,24,.7);border:1px dashed #26505a}
-  .qr.off span{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.6;padding:8px}
-  .url{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--accent);
+  .qr.off span{font-size:var(--fs-s);color:var(--muted);text-align:center;line-height:1.6;padding:8px}
+  .url{font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-s);color:var(--accent);
        word-break:break-all;text-align:center}
-  .upnote{font-size:11px;color:var(--muted);line-height:1.65;text-align:center}
+  .upnote{font-size:var(--fs-s);color:var(--muted);line-height:1.65;text-align:center}
+  /* 更新确认弹层：Chromium 66 不支持 flex gap，按钮间距用 margin */
+  .upd-actions{display:flex;justify-content:flex-end;flex:none}
+  .upd-actions button+button{margin-left:10px}
+  /* 检查结果只是几行文字，别用宽弹层把车机屏铺满 */
+  #updateSheet .sheet-box{width:92vw;width:min(560px,92vw)}
+  #updateSheet .sheet-body{padding:2vh 2.4vh}
+  #updateInfo{font-size:var(--fs-s);line-height:1.55;color:var(--text)}
+  #updateNotes{font-size:var(--fs-s);line-height:1.6;max-height:26vh;overflow:auto;white-space:pre-wrap}
+  #updateSheet .actbtn{font-size:var(--fs-s);padding:1vh 2vh}
+  #padSheet .sheet-box{width:92vw;width:min(620px,92vw)}
   .upbtn{width:100%;margin-top:10px;padding:9px;border-radius:9px;cursor:pointer;font:inherit;
-         font-size:12px;color:var(--accent);border:1px solid var(--accent-dim);
+         font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
          background:rgba(var(--accent-rgb),.09)}
   .upbtn.on{color:#ffb3b3;border-color:rgba(255,122,122,.45);background:rgba(255,122,122,.09)}
 
@@ -419,25 +440,25 @@
   .srow:hover{border-color:var(--accent-dim);background:rgba(14,34,38,.9)}
   .srow.cur{border-color:var(--accent);background:rgba(var(--accent-rgb),.09)}
   .srow .grow{flex:1;min-width:0}
-  .srow .nm{font-size:12.5px;font-weight:600;
+  .srow .nm{font-size:var(--fs-s);font-weight:600;
             white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .srow .mt{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .srow .mt{font-size:var(--fs-s);color:var(--muted);margin-top:2px}
   .srow .go{flex:none;width:30px;height:30px;border-radius:8px;cursor:pointer;padding:0;
             border:1px solid var(--accent-dim);background:rgba(var(--accent-rgb),.1);
             color:var(--accent);display:grid;place-items:center}
   .srow .go svg{width:11px;height:11px;fill:currentColor}
   .srow .rm{flex:none;height:30px;border-radius:8px;cursor:pointer;padding:0 9px;
             border:1px solid rgba(255,122,122,.35);background:rgba(255,122,122,.08);
-            color:#ff9c9c;font:inherit;font-size:11.5px;line-height:1}
+            color:#ff9c9c;font:inherit;font-size:var(--fs-s);line-height:1}
   .srow .rm:hover{background:rgba(255,122,122,.2)}
   .srow .rm.ask{background:rgba(255,122,122,.28);border-color:#ff7a7a;color:#fff}
-  .sempty{padding:26px;text-align:center;color:var(--muted);font-size:12px;line-height:1.8}
+  .sempty{padding:26px;text-align:center;color:var(--muted);font-size:var(--fs-s);line-height:1.8}
   .cols{display:grid;gap:12px}
 
   /* toast */
 
   .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,14px);opacity:0;
-         padding:9px 17px;border-radius:9px;font-size:12px;pointer-events:none;transition:.24s;z-index:80;
+         padding:9px 17px;border-radius:9px;font-size:var(--fs-s);pointer-events:none;transition:.24s;z-index:80;
          border:1px solid var(--line);background:rgba(10,24,28,.96);box-shadow:0 12px 32px rgba(0,0,0,.5)}
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.bad{border-color:rgba(255,122,122,.45);color:#ffb3b3}
@@ -457,6 +478,7 @@
      横屏时 vh 就是短边，等比放大/缩小，文字和图形不会被拉长压扁；
      具体排几列由下面「布局分档」单独决定，尺寸规则不重复写。 */
   @media (min-aspect-ratio: 8/5){
+    :root{--fs-s:2.2vh; --fs-m:2.8vh; --fs-l:3.6vh}
     .app{width:100%;height:100%;max-width:none;max-height:none;
          /* 降级先给纯 vh：车机 WebView 是 Chromium 66，不认识 clamp()，整条会被丢掉 */
          padding:1.5vh 3.2vh 1.4vh 3.2vh;
@@ -469,58 +491,57 @@
     .card{border-radius:2vh;border-radius:clamp(14px,2vh,24px);
           padding:1.5vh;padding:clamp(11px,1.5vh,19px) clamp(14px,2vh,26px)}    .head{gap:1vh;gap:clamp(7px,1vh,12px);margin-bottom:1.6vh;margin-bottom:clamp(10px,1.6vh,20px)}
     .head em{width:.45vh;width:clamp(3px,.45vh,5px);height:1.9vh;height:clamp(12px,1.9vh,24px)}
-    .head h2{font-size:3.07vh;font-size:clamp(20px,3.07vh,37px)}
-    .head span{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px)}
+    .head h2{font-size:var(--fs-m);}
+    .head span{font-size:var(--fs-s);}
 
     /* 顶栏 */
     .mark{width:5vh;width:clamp(36px,5vh,60px);height:5vh;height:clamp(36px,5vh,60px);border-radius:1.4vh;border-radius:clamp(10px,1.4vh,16px)}
     .mark i{width:2vh;width:clamp(13px,2vh,22px);height:2vh;height:clamp(13px,2vh,22px)}
-    h1{font-size:3.84vh;font-size:clamp(25px,3.84vh,46px)}
-    .sub{font-size:2.37vh;font-size:clamp(17px,2.37vh,29px)}
-    .pill{padding:1vh;padding:clamp(6px,1vh,11px) clamp(12px,1.7vh,20px);font-size:2.37vh;font-size:clamp(17px,2.37vh,29px)}
+    h1{font-size:var(--fs-l);}
+    .sub{font-size:var(--fs-s);}
+    .pill{padding:1vh;padding:clamp(6px,1vh,11px) clamp(12px,1.7vh,20px);font-size:var(--fs-s);}
     .dot{width:1.1vh;width:clamp(7px,1.1vh,13px);height:1.1vh;height:clamp(7px,1.1vh,13px)}
 
     /* 开关卡 */
     .switcher{padding:1.7vh;padding:clamp(12px,1.7vh,22px);border-radius:1.5vh;border-radius:clamp(12px,1.5vh,18px);
               gap:1.4vh;gap:clamp(10px,1.4vh,18px)}
-    .switcher strong{font-size:3.20vh;font-size:clamp(21px,3.20vh,38px)}
-    .switcher small{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px)}
+    .switcher strong{font-size:var(--fs-l);}
+    .switcher small{font-size:var(--fs-s);}
     /* 轨道做扁一点（约 1.9:1）：球占轨道的比例降下来，行程才看得出来。
        车机 Chromium 66 不认 clamp()，而这里是自定义属性——一旦值无效，
        width:var(--w) 会整条失效、开关宽度变 0（实拍里开关直接消失）。
        所以这里只写纯 vh，不能写 clamp。 */
     .toggle{--h:3.9vh;--w:7.4vh}
     .stats{margin-top:1.4vh;margin-top:clamp(10px,1.4vh,18px);border-radius:1.4vh;border-radius:clamp(11px,1.4vh,16px);flex:none}
-    .row{padding:1.35vh;padding:clamp(9px,1.35vh,17px) clamp(11px,1.5vh,18px);font-size:2.37vh;font-size:clamp(16px,2.37vh,29px)}
-    .note{font-size:2.11vh;font-size:clamp(14px,2.11vh,26px);margin-top:1.5vh;margin-top:clamp(11px,1.5vh,20px);
+    .row{padding:1.35vh;padding:clamp(9px,1.35vh,17px) clamp(11px,1.5vh,18px);font-size:var(--fs-s);}
+    .note{font-size:var(--fs-s);margin-top:1.5vh;margin-top:clamp(11px,1.5vh,20px);
           padding-top:1.3vh;padding-top:clamp(10px,1.3vh,18px);line-height:1.7}
     .cut{padding-top:1.3vh;padding-top:clamp(10px,1.3vh,18px)}
-    .cut-t{font-size:1.92vh;font-size:clamp(13px,1.92vh,23px);margin-bottom:1vh;margin-bottom:clamp(7px,1vh,12px)}
+    .cut-t{font-size:var(--fs-s);margin-bottom:1vh;margin-bottom:clamp(7px,1vh,12px)}
     .chips{gap:.65vh;gap:clamp(4px,.65vh,8px)}
-    .chips span{font-size:1.92vh;font-size:clamp(13px,1.92vh,23px);padding:.35vh;padding:clamp(2px,.35vh,5px) clamp(6px,.9vh,11px);
+    .chips span{font-size:var(--fs-s);padding:.35vh;padding:clamp(2px,.35vh,5px) clamp(6px,.9vh,11px);
                 border-radius:.8vh;border-radius:clamp(5px,.8vh,9px)}
 
     /* 音效库：9 格固定 3×3。每格右侧有播放键，4 列时音效名会被省略号吃掉 */
     .grid-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:1.2vh;gap:clamp(8px,1.2vh,16px)}
-    .tiles-tip{margin-top:1vh;font-size:2vh;font-size:clamp(13px,2vh,24px)}
+    .tiles-tip{margin-top:1vh;font-size:var(--fs-s);}
     .tile{padding:1.45vh;padding:clamp(9px,1.45vh,18px) clamp(8px,1.2vh,15px) clamp(9px,1.45vh,18px) clamp(10px,1.5vh,19px);
           border-radius:1.4vh;border-radius:clamp(11px,1.4vh,17px);gap:.9vh;gap:clamp(6px,.9vh,12px)}
-    .tile .nm{font-size:2.25vh;font-size:clamp(12px,2.25vh,26px)}
-    .tile .mt{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px);margin-top:.6vh;margin-top:clamp(4px,.6vh,8px)}
+    .tile .nm{font-size:var(--fs-s);}
+    .tile .mt{font-size:var(--fs-s);margin-top:.6vh;margin-top:clamp(4px,.6vh,8px)}
     .tile .idx{width:2.3vh;width:clamp(15px,2.3vh,28px);height:2.3vh;height:clamp(15px,2.3vh,28px);
-               border-radius:.6vh;border-radius:clamp(4px,.6vh,7px);font-size:1.75vh;font-size:clamp(11px,1.75vh,21px)}
+               border-radius:.6vh;border-radius:clamp(4px,.6vh,7px);font-size:var(--fs-s);}
     .mini-play{width:5vh;width:clamp(34px,5vh,54px);height:5vh;height:clamp(34px,5vh,54px)}
     .mini-play svg{width:2.4vh;width:clamp(16px,2.4vh,26px);height:2.4vh;height:clamp(16px,2.4vh,26px)}
-    .tile.empty .plus{font-size:3.07vh;font-size:clamp(18px,3.07vh,38px)}
-    .head-act{font-size:2.24vh;font-size:clamp(14px,2.24vh,26px);
-              padding:.55vh;padding:clamp(4px,.55vh,8px) clamp(11px,1.6vh,20px)}
-    .libfoot{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px);margin-top:1.1vh;margin-top:clamp(8px,1.1vh,14px)}
+    .tile.empty .plus{font-size:var(--fs-m);}
+    .head-act{font-size:var(--fs-s);padding:.55vh;padding:clamp(4px,.55vh,8px) clamp(11px,1.6vh,20px)}
+    .libfoot{font-size:var(--fs-s);margin-top:1.1vh;margin-top:clamp(8px,1.1vh,14px)}
     .preview{margin-top:1.4vh;margin-top:clamp(10px,1.4vh,18px);padding:1.6vh;padding:clamp(11px,1.6vh,20px) clamp(13px,1.7vh,22px);
              border-radius:1.4vh;border-radius:clamp(11px,1.4vh,16px);gap:1.2vh;gap:clamp(8px,1.2vh,15px)}
     .pv-head{gap:1.6vh;gap:clamp(12px,1.6vh,20px)}
-    .pv-name{font-size:3.20vh;font-size:clamp(20px,3.20vh,40px)}
-    .pv-meta{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px)}
-    .pv-note{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px)}
+    .pv-name{font-size:var(--fs-l);}
+    .pv-meta{font-size:var(--fs-s);}
+    .pv-note{font-size:var(--fs-s);}
     .wave{gap:.35vh;gap:clamp(2px,.35vh,4px);min-height:7vh;min-height:clamp(32px,7vh,80px)}
 
     /* 弹层（选择音效 / 音效管理）
@@ -530,38 +551,38 @@
     .sheet-box{width:86vw;width:min(1400px,86vw);max-height:90vh;border-radius:2vh;border-radius:clamp(16px,2vh,30px)}
     .sheet-head{padding:1.7vh;padding:clamp(14px,1.7vh,26px) clamp(18px,2.4vh,36px);
                 gap:1.6vh;gap:clamp(10px,1.6vh,24px)}
-    .sheet-head h3{font-size:3.07vh;font-size:clamp(19px,3.07vh,38px)}
+    .sheet-head h3{font-size:var(--fs-m);}
     .sheet-head .x{width:4.5vh;width:clamp(30px,4.5vh,56px);height:4.5vh;height:clamp(30px,4.5vh,56px);
                    border-radius:1.2vh;border-radius:clamp(9px,1.2vh,15px);
-                   font-size:2.6vh;font-size:clamp(17px,2.6vh,32px)}
+                   font-size:var(--fs-m);}
     .sheet-body{padding:2vh;padding:clamp(16px,2vh,30px) clamp(18px,2.4vh,36px);
                 gap:1.7vh;gap:clamp(14px,1.7vh,26px);
                 grid-template-columns:minmax(240px,27%) minmax(0,1fr)}
     .upbox{padding:1.8vh;padding:clamp(14px,1.8vh,28px);
            border-radius:1.5vh;border-radius:clamp(12px,1.5vh,22px)}
-    .upbox .ttl{font-size:2.37vh;font-size:clamp(16px,2.37vh,29px);margin-bottom:1.2vh;margin-bottom:clamp(9px,1.2vh,18px)}
+    .upbox .ttl{font-size:var(--fs-s);margin-bottom:1.2vh;margin-bottom:clamp(9px,1.2vh,18px)}
     .qrwrap{gap:1.2vh;gap:clamp(9px,1.2vh,18px)}
     .qr{width:26vh;width:clamp(150px,26vh,320px);height:26vh;height:clamp(150px,26vh,320px);
         border-radius:1.2vh;border-radius:clamp(10px,1.2vh,18px);padding:1vh;padding:clamp(7px,1vh,14px)}
-    .qr.off span{font-size:2.24vh;font-size:clamp(15px,2.24vh,27px)}
-    .url{font-size:2.45vh;font-size:clamp(16px,2.45vh,30px)}
-    .upnote{font-size:2.11vh;font-size:clamp(14px,2.11vh,26px)}
+    .qr.off span{font-size:var(--fs-s);}
+    .url{font-size:var(--fs-m);}
+    .upnote{font-size:var(--fs-s);}
     .upbtn{margin-top:1.2vh;margin-top:clamp(9px,1.2vh,18px);
            padding:1.15vh;padding:clamp(9px,1.15vh,18px);
            border-radius:1.1vh;border-radius:clamp(9px,1.1vh,16px);
-           font-size:2.37vh;font-size:clamp(16px,2.37vh,29px)}
+           font-size:var(--fs-s);}
     .slist{gap:.8vh;gap:clamp(6px,.8vh,13px)}
     .srow{padding:1.15vh;padding:clamp(9px,1.15vh,18px) clamp(11px,1.5vh,22px);
           gap:1.1vh;gap:clamp(8px,1.1vh,16px);border-radius:1.2vh;border-radius:clamp(10px,1.2vh,18px)}
-    .srow .nm{font-size:2.62vh;font-size:clamp(17px,2.62vh,32px)}
-    .srow .mt{font-size:2.11vh;font-size:clamp(14px,2.11vh,26px);margin-top:.35vh;margin-top:clamp(3px,.35vh,6px)}
+    .srow .nm{font-size:var(--fs-m);}
+    .srow .mt{font-size:var(--fs-s);margin-top:.35vh;margin-top:clamp(3px,.35vh,6px)}
     .srow .go{width:4.4vh;width:clamp(30px,4.4vh,54px);height:4.4vh;height:clamp(30px,4.4vh,54px);
               border-radius:1.1vh;border-radius:clamp(8px,1.1vh,15px)}
     .srow .go svg{width:2vh;width:clamp(12px,2vh,24px);height:2vh;height:clamp(12px,2vh,24px)}
     .srow .rm{height:4.4vh;height:clamp(30px,4.4vh,54px);padding:0 1.2vh;padding:0 clamp(9px,1.2vh,18px);
               border-radius:1.1vh;border-radius:clamp(8px,1.1vh,15px);
-              font-size:2.24vh;font-size:clamp(15px,2.24vh,27px)}
-    .sempty{padding:3vh;padding:clamp(26px,3vh,54px);font-size:2.45vh;font-size:clamp(16px,2.45vh,30px)}
+              font-size:var(--fs-s);}
+    .sempty{padding:3vh;padding:clamp(26px,3vh,54px);font-size:var(--fs-m);}
 
     /* 播放 */
     .ctrl-wrap{justify-content:flex-start;gap:.9vh;gap:clamp(8px,.9vh,14px)}
@@ -572,34 +593,33 @@
     .bigbtn{width:33vh;width:clamp(190px,33vh,400px);height:33vh;height:clamp(190px,33vh,400px)}
     .bigbtn svg{width:13.5vh;width:clamp(72px,13.5vh,156px);height:13.5vh;height:clamp(72px,13.5vh,156px)}
     .ptt-cap{gap:1.2vh;gap:clamp(7px,1.2vh,14px)}
-    .ptt-cap #pttLabel{font-size:3.07vh;font-size:clamp(20px,3.07vh,38px)}
+    .ptt-cap #pttLabel{font-size:var(--fs-m);}
     .meter{width:46vh;width:min(clamp(260px,46vh,560px),100%);height:1vh;height:clamp(6px,1vh,12px);border-radius:4px}
     .lastrun{padding:.9vh;padding:clamp(7px,.9vh,13px) clamp(11px,1.5vh,18px);border-radius:1.3vh;border-radius:clamp(10px,1.3vh,15px)}
-    .lr-t{font-size:2.11vh;font-size:clamp(14px,2.11vh,26px);margin-bottom:.9vh;margin-bottom:clamp(6px,.9vh,11px)}
-    .lr-row{font-size:2.50vh;font-size:clamp(16px,2.50vh,31px);padding:.4vh;padding:clamp(2px,.4vh,5px) 0}
-    .mono{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px)}
+    .lr-t{font-size:var(--fs-s);margin-bottom:.9vh;margin-bottom:clamp(6px,.9vh,11px)}
+    .lr-row{font-size:var(--fs-m);padding:.4vh;padding:clamp(2px,.4vh,5px) 0}
+    .mono{font-size:var(--fs-s);}
     /* 音量与模拟车速并排：竖向省下整整一行，正好把按钮让出来的高度补回去 */
     .sliders{gap:.8vh 2.4vh;gap:clamp(6px,.8vh,12px) clamp(14px,2.4vh,34px);grid-template-columns:1fr}
     .sliders .avas{grid-column:1 / -1}
-    .sl label{font-size:2.50vh;font-size:clamp(16px,2.50vh,31px);margin-bottom:.8vh;margin-bottom:clamp(5px,.8vh,10px)}
+    .sl label{font-size:var(--fs-m);margin-bottom:.8vh;margin-bottom:clamp(5px,.8vh,10px)}
     input[type=range]{height:.75vh;height:clamp(4px,.75vh,8px);border-radius:.4vh;border-radius:clamp(2px,.4vh,4px)}
     input[type=range]::-webkit-slider-thumb{width:2vh;width:clamp(13px,2vh,24px);height:2vh;height:clamp(13px,2vh,24px)}
-    .avas{padding:1.2vh;padding:clamp(8px,1.2vh,15px) clamp(10px,1.4vh,17px);font-size:2.50vh;font-size:clamp(16px,2.50vh,31px);
-          gap:1vh;gap:clamp(7px,1vh,12px);border-radius:1.2vh;border-radius:clamp(9px,1.2vh,14px)}
-    .avas b{font-size:2.37vh;font-size:clamp(16px,2.37vh,29px)}
+    .avas{padding:1.2vh;padding:clamp(8px,1.2vh,15px) clamp(10px,1.4vh,17px);font-size:var(--fs-m);gap:1vh;gap:clamp(7px,1vh,12px);border-radius:1.2vh;border-radius:clamp(9px,1.2vh,14px)}
+    .avas b{font-size:var(--fs-s);}
 
     /* 悬浮球与配色 */
     .ballswitch{padding:1.4vh;padding:clamp(10px,1.4vh,18px) clamp(11px,1.5vh,18px);border-radius:1.4vh;border-radius:clamp(11px,1.4vh,16px)}
-    .ballswitch strong{font-size:3.01vh;font-size:clamp(20px,3.01vh,36px)}
-    .ballswitch small{font-size:2.30vh;font-size:clamp(15px,2.30vh,28px)}
+    .ballswitch strong{font-size:var(--fs-m);}
+    .ballswitch small{font-size:var(--fs-s);}
     .palette{margin-top:1.4vh;margin-top:clamp(10px,1.4vh,18px);gap:1.2vh;gap:clamp(8px,1.2vh,15px)}
-    .palette .lb{font-size:2.18vh;font-size:clamp(14px,2.18vh,27px)}
-    .sw{font-size:2.18vh;font-size:clamp(14px,2.18vh,27px);padding:.7vh;padding:clamp(4px,.7vh,9px) clamp(9px,1.3vh,16px) clamp(4px,.7vh,9px) clamp(5px,.8vh,9px)}
+    .palette .lb{font-size:var(--fs-s);}
+    .sw{font-size:var(--fs-s);padding:.7vh;padding:clamp(4px,.7vh,9px) clamp(9px,1.3vh,16px) clamp(4px,.7vh,9px) clamp(5px,.8vh,9px)}
     .sw i{width:1.8vh;width:clamp(12px,1.8vh,21px);height:1.8vh;height:clamp(12px,1.8vh,21px)}
     .ballprev{flex:1;height:auto;min-height:11vh;min-height:clamp(62px,11vh,120px);border-radius:1.3vh;border-radius:clamp(10px,1.3vh,15px)}
-    .ballprev .lbl{font-size:1.47vh;font-size:clamp(10px,1.47vh,18px)}
+    .ballprev .lbl{font-size:var(--fs-s);}
     .ballprev .mini{width:4vh;width:clamp(26px,4vh,44px);height:4vh;height:clamp(26px,4vh,44px);right:2.4vh;right:clamp(16px,2.4vh,26px)}
-    .ballprev .hint{font-size:1.47vh;font-size:clamp(10px,1.47vh,18px);right:9vh;right:clamp(58px,9vh,96px)}
+    .ballprev .hint{font-size:var(--fs-s);right:9vh;right:clamp(58px,9vh,96px)}
 
     /* 系统与权限 */
     /* 系统与权限：四行各自成块，整组在卡内等间距分布。
@@ -607,8 +627,7 @@
        每行都变高会把这四行推出卡片底部（实测溢出 27px，最后一行被切掉一半），
        收 0.35vh×4 行正好补回来，视觉上仍然宽松。 */
     .sysrow{padding:1.15vh;padding:clamp(9px,1.15vh,18px) clamp(11px,1.5vh,18px);
-            font-size:2.62vh;font-size:clamp(17px,2.62vh,32px);
-            gap:1.1vh;gap:clamp(8px,1.1vh,14px);border-bottom:none;
+            font-size:var(--fs-m);gap:1.1vh;gap:clamp(8px,1.1vh,14px);border-bottom:none;
             border:1px solid var(--line-soft);border-radius:1.3vh;border-radius:clamp(10px,1.3vh,16px);
             background:rgba(8,20,24,.5)}
     /* 控制列只有单项内容，顶部对齐即可；space-evenly 会把标题推到卡片中间 */
@@ -616,47 +635,41 @@
     .card-sys{justify-content:space-between;gap:1.15vh;gap:clamp(8px,1.15vh,18px)}
     .sysrow .k{gap:1vh;gap:clamp(7px,1vh,12px)}
     .sysrow .k i{width:.75vh;width:clamp(5px,.75vh,9px);height:.75vh;height:clamp(5px,.75vh,9px)}
-    .sysrow .v{font-size:2.56vh;font-size:clamp(17px,2.56vh,31px)}
+    .sysrow .v{font-size:var(--fs-m);}
     /* 窄列里校验和会太长，允许换行而不是截断成省略号 */
     .card-sys .sysrow{align-items:flex-start}
     .card-sys .sysrow .v{white-space:normal;overflow:visible;text-overflow:clip;
                          overflow-wrap:anywhere;line-height:1.45;text-align:right}
     .card-sys #chText{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
     .card-sys #chText i::after{content:none}
-    .sysrow .act{font-size:1.92vh;font-size:clamp(13px,1.92vh,23px);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
+    .sysrow .act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
                  border-radius:.9vh;border-radius:clamp(6px,.9vh,11px)}
     .sysrow .toggle{--h:3.3vh;--w:6.3vh}
     .vrpanel{padding:1.2vh;padding:clamp(7px,1.2vh,14px) clamp(9px,1.4vh,17px);
              border-radius:1.2vh;border-radius:clamp(8px,1.2vh,14px)}
-    .vrrow{font-size:2vh;font-size:clamp(13px,2vh,24px)}
-    .vrrow select{font-size:1.9vh;font-size:clamp(12px,1.9vh,22px);
-                  padding:.5vh;padding:clamp(2px,.5vh,6px) clamp(6px,1vh,12px)}
-    .vrrow .vrtip{font-size:1.6vh;font-size:clamp(10px,1.6vh,19px)}
-    .vrwarn{font-size:1.7vh;font-size:clamp(11px,1.7vh,20px);
-            gap:.4vh .8vh;gap:clamp(3px,.4vh,6px) clamp(6px,.8vh,10px);
+    .vrrow{font-size:var(--fs-s);}
+    .vrrow select{font-size:var(--fs-s);padding:.5vh;padding:clamp(2px,.5vh,6px) clamp(6px,1vh,12px)}
+    .vrrow .vrtip{font-size:var(--fs-s);}
+    .vrwarn{font-size:var(--fs-s);gap:.4vh .8vh;gap:clamp(3px,.4vh,6px) clamp(6px,.8vh,10px);
             padding:1vh;padding:clamp(5px,1vh,12px) clamp(7px,1.2vh,14px)}
-    .vrwarn code{font-size:1.6vh;font-size:clamp(10px,1.6vh,19px)}
-    .vrwarn button{font-size:1.7vh;font-size:clamp(11px,1.7vh,20px)}
-    .actbtn{font-size:1.92vh;font-size:clamp(13px,1.92vh,23px);
-            padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
+    .vrwarn code{font-size:var(--fs-s);}
+    .vrwarn button{font-size:var(--fs-s);}
+    .actbtn{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(9px,1.3vh,16px);
             border-radius:.9vh;border-radius:clamp(6px,.9vh,11px)}
-    .ovhint{font-size:1.7vh;font-size:clamp(11px,1.7vh,20px);margin-top:1vh}
-    .ovhint button{font-size:1.7vh;font-size:clamp(11px,1.7vh,20px);
-                   padding:.5vh 1.3vh;padding:clamp(3px,.5vh,7px) clamp(8px,1.3vh,16px)}
+    .ovhint{font-size:var(--fs-s);margin-top:1vh}
+    .ovhint button{font-size:var(--fs-s);padding:.5vh 1.3vh;padding:clamp(3px,.5vh,7px) clamp(8px,1.3vh,16px)}
 
     /* 快捷键卡：最窄的一列也要看清键名与按钮，全部走 grid gap（Chromium 66 无 flex gap） */
     .pad-list{gap:1vh;gap:clamp(7px,1vh,13px)}
     .pad-row{padding:1vh;padding:clamp(7px,1vh,13px) clamp(9px,1.2vh,15px);
              border-radius:1.1vh;border-radius:clamp(8px,1.1vh,13px);gap:.8vh;gap:clamp(5px,.8vh,10px)}
     .pad-main{gap:.8vh;gap:clamp(6px,.8vh,10px)}
-    .pad-t,.pad-k{font-size:2vh;font-size:clamp(13px,2vh,24px)}
-    .pad-act{font-size:1.92vh;font-size:clamp(12px,1.92vh,22px);
-             padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(6px,1vh,12px)}
-    .pad-snd{font-size:1.92vh;font-size:clamp(12px,1.92vh,22px);
-             padding:.6vh;padding:clamp(4px,.6vh,8px) clamp(6px,1vh,12px)}
-    .pad-tip{font-size:1.8vh;font-size:clamp(12px,1.8vh,22px)}
+    .pad-t,.pad-k{font-size:var(--fs-s);}
+    .pad-act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(6px,1vh,12px)}
+    .pad-snd{font-size:var(--fs-s);padding:.6vh;padding:clamp(4px,.6vh,8px) clamp(6px,1vh,12px)}
+    .pad-tip{font-size:var(--fs-s);}
     .pkbadges i{width:2vh;width:clamp(13px,2vh,22px);height:2vh;height:clamp(13px,2vh,22px);
-                font-size:1.5vh;font-size:clamp(10px,1.5vh,18px)}
+                font-size:var(--fs-s);}
 
     /* 运行时序：竖排，窄列也能读，且能吃掉整列高度 */
     .flow{flex:1;flex-direction:column;align-items:flex-start;justify-content:center;
@@ -664,15 +677,14 @@
     .node{flex-direction:row;align-items:center;gap:1.2vh;gap:clamp(8px,1.2vh,14px);
           width:100%;flex:none}
     .node i{width:1.7vh;width:clamp(10px,1.7vh,20px);height:1.7vh;height:clamp(10px,1.7vh,20px)}
-    .node span{font-size:2.2vh;font-size:clamp(14px,2.2vh,26px);letter-spacing:.02em}
+    .node span{font-size:var(--fs-s);letter-spacing:.02em}
     .link{flex:1 1 auto;width:1px;height:auto;min-height:1.3vh;min-height:clamp(10px,2.2vh,26px);
           margin:0 0 0 clamp(4px,.8vh,9px);min-width:0}
     .link.done{background:linear-gradient(180deg,var(--accent-dim),#2e6a5e)}
     /* 最右列最窄：标题必须单行，副标题换到下一行，否则「运行时序」会被拆成两行 */
     .card-flow .head{flex-wrap:wrap;gap:.6vh;gap:clamp(4px,.6vh,8px) clamp(7px,1vh,12px)}
-    .card-flow .head h2{white-space:nowrap;font-size:2.85vh;font-size:clamp(19px,2.85vh,33px)}
-    .card-flow .head span{flex:1 1 100%;font-size:1.7vh;font-size:clamp(13px,1.7vh,22px);
-                          padding-left:calc(clamp(3px,.45vh,5px) + clamp(7px,1vh,12px))}
+    .card-flow .head h2{white-space:nowrap;font-size:var(--fs-m);}
+    .card-flow .head span{flex:1 1 100%;font-size:var(--fs-s);padding-left:calc(clamp(3px,.45vh,5px) + clamp(7px,1vh,12px))}
     /* Chromium 66 不支持 flex 的 gap（Chrome 84 才有），车机上元素会贴在一起。
        这里给几处最明显的地方补上等价外边距。 */
     .node span{margin-left:1.2vh}
@@ -685,7 +697,7 @@
     .status > * + *{margin-left:0}
 
     /* 悬浮球已移到原生系统窗口（FloatBallService），页面内不再有球 */
-    .toast{font-size:2.05vh;font-size:clamp(14px,2.05vh,26px);padding:1.4vh;padding:clamp(9px,1.4vh,16px) clamp(17px,2.4vh,30px)}
+    .toast{font-size:var(--fs-s);padding:1.4vh;padding:clamp(9px,1.4vh,16px) clamp(17px,2.4vh,30px)}
   }
 
   /* ==================================================================
@@ -697,10 +709,16 @@
 
   /* ① 超宽 ≥2:1（本车 2736×980 ≈ 2.79）：单排四列 */
   @media (min-aspect-ratio: 2/1){
+    /* 2026-12-07：右侧「喊话开关 / 悬浮球 / 系统与权限 / 快捷键」合并为一列；
+       原来 4 列把控制区撕成两块，用户要在两栏之间来回找。 */
     .main{grid-template-rows:minmax(0,1fr);gap:1.6vh;
-          grid-template-columns:1.32fr 1.95fr 1.42fr 0.83fr}
-    .rowA,.rowB{display:contents}
-    .control-stack{gap:1.6vh}
+          grid-template-columns:1.32fr 1.95fr 2.25fr}
+    .rowA{display:contents}
+    .rowB{display:flex;flex-direction:column;grid-area:1/3/2/4;
+          gap:1.6vh;min-height:0;overflow-y:auto}
+    .control-stack,.control-stack > .card,.card-pad{flex:none}
+    .control-stack{gap:1.6vh;overflow:visible}
+    .card-sys.deny{overflow:visible}   /* 不在这里再嵌一层滚动，整栏一起滚 */
     /* 系统与权限保持单列四行：2×2 会把「悬浮窗权限 系统级·已启用」这类
        状态文字挤成省略号（2026-12-05 用户实车反馈），单列才能读全。
        顶栏删掉后整列多出一整行高度，四行竖排也能一屏放下；万一在
@@ -711,8 +729,8 @@
        基础 .preview 是 flex:1，超宽单排布局里会吃掉大半张卡；
        16:9 档早有固定高度，这里给超宽档补上同样处理。 */
     .card-lib .grid-tiles{flex:1;grid-auto-rows:minmax(0,1fr);gap:1.2vh}
-    .card-lib .preview{flex:none;height:14vh;min-height:0;margin-top:.8vh}
-    .card-lib .tiles-tip{margin-top:.6vh}
+    .card-lib .preview{flex:none;height:17vh;min-height:0;margin-top:.8vh}
+    .card-lib .tiles-tip{margin-top:.45vh}
   }
 
   /* ② 标准横屏 8:5 ~ 2:1（16:9 / 16:10）：三列两行。
@@ -733,28 +751,28 @@
     .card-play .bigbtn svg{width:4.8vh;height:4.8vh}
     .card-play .ptt{gap:.5vh}
     .card-play .ptt-cap{gap:.3vh}
-    .card-play .ptt-cap #pttLabel{font-size:1.75vh}
+    .card-play .ptt-cap #pttLabel{font-size:var(--fs-s);}
     .card-play .meter{width:18vh;height:.45vh}
     .card-play .ctrl-wrap{gap:.5vh}
     .card-play .lastrun{padding:.55vh .85vh}
-    .card-play .lr-t{font-size:1.4vh;margin-bottom:.3vh}
-    .card-play .lr-row{font-size:1.45vh;padding:.15vh 0}
-    .card-play .mono{font-size:1.35vh}
+    .card-play .lr-t{font-size:var(--fs-s);margin-bottom:.3vh}
+    .card-play .lr-row{font-size:var(--fs-s);padding:.15vh 0}
+    .card-play .mono{font-size:var(--fs-s);}
     .card-play .sliders{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.4vh 1vh}
-    .card-play .sl label{font-size:1.65vh}
-    .card-play .sliders .avas{grid-column:auto;justify-self:end;padding:.4vh .8vh;font-size:1.55vh;gap:.4vh}
-    .card-play .avas b{font-size:1.5vh}
+    .card-play .sl label{font-size:var(--fs-s);}
+    .card-play .sliders .avas{grid-column:auto;justify-self:end;padding:.4vh .8vh;font-size:var(--fs-s);gap:.4vh}
+    .card-play .avas b{font-size:var(--fs-s);}
 
     /* 音效库：九格吃掉富余高度（接近方形），波形区固定在一档高度 */
     .card-lib .grid-tiles{flex:1;grid-auto-rows:minmax(0,1fr);gap:1vh}
     .card-lib .tile{padding:1.1vh;gap:.55vh;border-radius:1.1vh}
-    .card-lib .tile .nm{font-size:2.0vh}
-    .card-lib .tile .mt{font-size:1.75vh;margin-top:.3vh}
-    .card-lib .tile .idx{width:2vh;height:2vh;font-size:1.5vh}
+    .card-lib .tile .nm{font-size:var(--fs-s);}
+    .card-lib .tile .mt{font-size:var(--fs-s);margin-top:.3vh}
+    .card-lib .tile .idx{width:2vh;height:2vh;font-size:var(--fs-s);}
     .card-lib .mini-play{width:4.4vh;height:4.4vh}
     .card-lib .mini-play svg{width:2.1vh;height:2.1vh}
     .card-lib .preview{flex:none;height:16vh;min-height:0;margin-top:.8vh}
-    .card-lib .tiles-tip{margin-top:.7vh;font-size:1.7vh}
+    .card-lib .tiles-tip{margin-top:.7vh;font-size:var(--fs-s);}
 
     /* 快捷键 4 行在半屏里均匀铺开，不留一大块空白 */
     .card-pad .pad-list{grid-template-rows:repeat(4,minmax(0,1fr));gap:1vh}
@@ -790,14 +808,16 @@
      进一步收窄内边距，避免内容被压扁后横向溢出 */
   @media (min-aspect-ratio: 2.05/1) and (max-height: 640px){
     .app{gap:8px}
-    .main{gap:8px;grid-template-columns:1fr 2fr 1.15fr 1fr}
+    .main{gap:8px;grid-template-columns:1fr 2fr 2.15fr}
+    .rowB{display:flex;flex-direction:column;gap:8px;overflow-y:auto}
     .control-stack{gap:8px}
+    .card-sys #verText{display:block !important}   /* 版本行在窄列也不能被 .v{display:none} 吃掉 */
     .card{padding:10px 11px;border-radius:12px}
     /* 高度吃紧时用 3 列：4 列会把音效名挤成省略号，播放键也点不准 */
     .grid-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
     .tile{padding:7px 7px 7px 9px;gap:5px}
-    .tile .nm{font-size:10.5px}
-    .tile .mt{margin-top:3px;font-size:9.5px}
+    .tile .nm{font-size:var(--fs-s);}
+    .tile .mt{margin-top:3px;font-size:var(--fs-s);}
     .mini-play{width:24px;height:24px}
     .mini-play svg{width:9px;height:9px}
     .head{margin-bottom:8px;flex-wrap:nowrap}
@@ -807,7 +827,7 @@
     .libfoot{display:none}
     /* 窄列放不下「未授权」这类说明，隐藏说明文字、只留状态点/按钮与音源校验和 */
     .card-sys .sysrow .v{display:none}
-    .card-sys #chText{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:10px}
+    .card-sys #chText{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:var(--fs-s);}
   }
 </style>
 <script src="bridge.js"></script>
@@ -929,7 +949,7 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.1.0</span>
+            <span class="v" id="verText">1.2.2</span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
@@ -938,8 +958,10 @@
       <!--pnid:S4CKpiEg9JIQ8Cgf0evi2i--><!-- 快捷键：1 路喊话 + 3 路音效，按键与音效都可现场学习/改绑 -->
       <section class="card card-pad" id="padCard">
         <div class="head"><em></em><h2>快捷键</h2><span>蓝牙键盘 / 手柄</span></div>
-        <div class="pad-list" id="padList"></div>
-        <div class="pad-tip">点「学习」后 10 秒内按下目标键 · 长按系统的自动重复不算 · 音效键在下方选音效</div>
+        <button class="pad-entry" id="padEntry" type="button" title="打开快捷键设置">
+          <span class="ttl">设置快捷键</span>
+          <span class="sum" id="padSummary">读取绑定状态…</span>
+        </button>
       </section>
     </div>
   </div>
@@ -986,6 +1008,35 @@
   </div>
 </div>
 
+<!-- ===================== 弹层：快捷键设置（主界面入口的二级菜单） ===================== -->
+<div class="sheet" id="padSheet">
+  <div class="sheet-box">
+    <div class="sheet-head">
+      <h3>快捷键设置</h3>
+      <button class="x" data-close="padSheet" type="button">✕</button>
+    </div>
+    <div class="sheet-body single">
+      <div class="pad-list" id="padList"></div>
+      <div class="pad-tip">点「学习」后 10 秒内按下目标键 · 长按系统的自动重复不算 · 音效键在下方选音效</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 弹层：发现新版本，由用户决定是否后台下载 ===================== -->
+<div class="sheet" id="updateSheet">
+  <div class="sheet-box">
+    <div class="sheet-head"><h3>发现新版本</h3><button class="x" data-close="updateSheet" type="button">✕</button></div>
+    <div class="sheet-body single">
+      <div id="updateInfo">—</div>
+      <div class="upbox" id="updateNotesBox"><div id="updateNotes"></div></div>
+      <div class="upd-actions">
+        <button class="actbtn" id="updateLater" type="button">暂不下载</button>
+        <button class="actbtn" id="updateDownload" type="button">立即更新</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div data-page-node-id="HgpYDEgRZ338cNUfi955wk" class="toast" id="toast"></div>
 
 <script data-page-node-id="FIaTWMCo4GtYSCby3MTaC1" data-pnid-children="XPY4AbxtfzM7XH4XxhDA4S">
@@ -994,7 +1045,7 @@
    sel 存的是**音效 id**（不是槽位号）：悬浮球和空格键都靠它，原生那边也只认 id。 */
 const S = { sel: undefined, recording: false, state: "IDLE", busy: false, enabled: true,
             lib: [], slots: [], pad: [], padLearn: -1, upload: {}, settings: {}, ptt: null,
-            nativePtt: false, vrmonStatus: "offline", version: "" };
+            nativePtt: false, vrmonStatus: "offline", version: "", previewId: null };
 /* 固定 9 格 —— 与 SoundLib.SLOTS 必须一致，改这里要同步改那边 */
 const SLOT_N = 9;
 const $ = s => document.querySelector(s);
@@ -1105,10 +1156,13 @@ function renderLibrary() {
     el.onclick = e => {
       if (holdFired) { holdFired = false; return; }   // 长按已处理，别再播放
       if (el.classList.contains("empty")) { openPick(+el.dataset.slot); return; }
-      S.sel = el.dataset.id;
-      post("/api/select", { id: S.sel });   // 原生记下来，系统悬浮球点击时用
+      const id = el.dataset.id;
+      /* 点完立刻取消选中：下次点别的格子就是「一点即播」，
+         不用先选中再点播放（2026-12-07 用户实车反馈）。 */
+      S.sel = null;
+      post("/api/select", { id: null });
       paintSel();
-      play(S.sel);                          // 整格就是播放键，不必精准点小图标
+      play(id);                             // 整格就是播放键，不必精准点小图标
     };
   });
 }
@@ -1193,6 +1247,18 @@ function renderPad() {
   box.querySelectorAll("[data-snd]").forEach(b => {
     b.onclick = () => openPadPick(+b.dataset.snd);
   });
+  renderPadSummary();
+}
+
+/** 主界面入口上的摘要：不用展开二级菜单也知道绑定了几个键 */
+function renderPadSummary() {
+  const el = $("#padSummary");
+  if (!el) return;
+  const bound = S.pad.filter(p => p && p.keys).length;
+  const sounds = S.pad.slice(1).filter(p => p && p.sound).length;
+  el.textContent = bound
+      ? "已绑定 " + bound + "/4 个按键 · " + sounds + " 个音效键"
+      : "未绑定 · 点此学习手柄 / 键盘按键";
 }
 
 function stopPadWatch() {
@@ -1306,7 +1372,9 @@ function pushLive(v) {
 }
 
 function renderPreview() {
-  const sel = S.sel == null ? null : S.sel;
+  /* 点九格后 S.sel 要立刻清空（下次一点即播），但播放中的波形还得显示
+     刚点的那条音效——用 previewId 临时记住它，播完再清。 */
+  const sel = S.previewId != null ? S.previewId : (S.sel == null ? null : S.sel);
   const p = soundOf(sel);
   /* 选中态可能在别处被清掉（音效被删、格子被换），这里兜一层：
      查不到就当没选，别把上一个音效的名字留在面板上 */
@@ -1518,6 +1586,8 @@ async function play(content) {
   if (!S.state || S.state !== "IDLE") { toast("上一次喊话尚未恢复现场", true); return; }
   if (!S.enabled) { toast("喊话音效已关闭", true); return; }
   S.busy = true;
+  S.previewId = id;                 // 点完清除选中也要保留波形，播完再清
+  renderPreview();
   setPttDisabled(true);
   const tile = document.querySelector(`.tile[data-id="${id}"]`);
   tile && tile.classList.add("playing");
@@ -1534,6 +1604,8 @@ async function play(content) {
     setPttDisabled(false);
     $("#wave").classList.remove("playing");
     tile && tile.classList.remove("playing");
+    S.previewId = null;
+    renderPreview();
     refresh();
   }
 }
@@ -1565,6 +1637,25 @@ function setPttLevel(v) {
 }
 function pttIdle() { setPttLabel("按住说话 · 即说即出", false); setPttLevel(0); }
 
+/* 方向盘/悬浮球 PTT 由原生 BallTalk 采集，页面拿不到逐片 PCM。
+   这里按原生喊话状态喂一个滚动包络，让波形图有实时反馈；
+   页面自己的 PTT 有真实采样，不走这条合成路径。 */
+let nativeWaveTimer = null, nativeWaveT = 0;
+function startNativeWave() {
+  if (nativeWaveTimer || rec || recOpening) return;
+  S.recording = true;
+  resetLive();
+  nativeWaveT = 0;
+  nativeWaveTimer = setInterval(() => {
+    nativeWaveT += 0.42;
+    pushLive(Math.abs(Math.sin(nativeWaveT)) * 0.85 + 0.05);
+  }, 80);
+}
+function stopNativeWave() {
+  if (nativeWaveTimer) { clearInterval(nativeWaveTimer); nativeWaveTimer = null; }
+  if (!rec && !recOpening) { S.recording = false; renderPreview(); }
+}
+
 /* 方向盘语音键走原生 BallTalk 采集，不走页面 getUserMedia。
    原生起喊/松手时通过 evaluateJavascript 调这里：前台只同步左侧圆键，
    不再弹「按住说话 · 松手结束」这类文字 toast（2026-12-07 用户定稿）。 */
@@ -1575,13 +1666,17 @@ window.onNativePtt = function (active, source) {
     setPttLabel("方向盘喊话中 · 松手结束", true);
     setPttLevel(0.45);
     pttBtn.disabled = true;
+    startNativeWave();
   } else {
+    stopNativeWave();
     if (rec || recOpening) return;        // 页面自己在录，别把它的红键抹掉
     pttBtn.classList.remove("rec");
     pttBtn.disabled = !S.enabled;
     pttIdle();
   }
 };
+/* 页面加载完主动握手：原生可能在 JS 注册前就收到方向键，这里补拉一次当前状态 */
+post("/api/ptt/native", {}).catch(() => {});
 
 /* 线性插值重采样：设备不给 16 kHz 时兜底 */
 /* 降采样前的抗混叠低通（二阶 Butterworth）。
@@ -2279,17 +2374,60 @@ async function importUsb(i) {
   refresh();
 }
 
-/* ---------- 手动检查 GitHub 更新（只提示，不自动安装） ---------- */
+/* ---------- 快捷键：主界面单入口 → 二级菜单 ---------- */
+$("#padEntry").onclick = () => showSheet("#padSheet");
+
+/* ---------- 手动检查 GitHub 更新：确认后后台下载，不打开下载页、不自动安装 ---------- */
+let updateInfo = null, updateTimer = null;
 $("#updateBtn").onclick = async () => {
   if (!window.Native) { toast("网页版不支持检查更新", true); return; }
   toast("正在检查 GitHub 更新…");
   const r = await post("/api/update/check", {});
   if (!r.ok || r.error) { toast("检查失败：" + (r.error || "网络不可用"), true); return; }
-  if (!r.update) { toast("已是最新版本 " + (r.latest || r.current)); return; }
-  toast("发现新版本 " + r.latest + "，已打开下载页");
-  const b = await post("/api/update/open", { url: r.url || "" });
-  if (!b.ok) toast(b.error || "下载页打不开", true);
+  updateInfo = r;
+  if (r.update) {
+    $("#updateInfo").textContent = "当前 " + (r.current || "?") + " → 新版本 " + r.latest
+        + "。点「立即更新」后台下载，下载完成后自动拉起安装（系统可能还要确认一次）。";
+    $("#updateDownload").style.display = "";
+    $("#updateLater").textContent = "暂不更新";
+  } else {
+    $("#updateInfo").textContent = r.local_ahead
+        ? "当前是本地验证版 " + (r.current || "?") + "，GitHub 发布版 " + (r.latest || "?")
+          + " 较旧，暂未同步。"
+        : "已是最新版本 " + (r.latest || r.current) + "。";
+    $("#updateDownload").style.display = "none";
+    $("#updateLater").textContent = "关闭";
+  }
+  $("#updateNotes").textContent = r.notes || "（本次更新暂无说明）";
+  showSheet("#updateSheet");
 };
+$("#updateLater").onclick = () => hideSheet("#updateSheet");
+$("#updateDownload").onclick = async () => {
+  if (!updateInfo) return;
+  const r = await post("/api/update/download", {
+    url: updateInfo.url || "", version: updateInfo.latest || ""
+  });
+  hideSheet("#updateSheet");
+  if (!r.ok) { toast(r.error || "后台下载启动失败", true); return; }
+  toast(r.already ? "这个版本已在后台下载" : "已开始下载，完成后会自动拉起安装");
+  startUpdatePoll();
+};
+function startUpdatePoll() {
+  if (updateTimer) clearInterval(updateTimer);
+  updateTimer = setInterval(async () => {
+    const s = await post("/api/update/status", {});
+    if (!s.ok) return;
+    const b = $("#updateBtn");
+    if (s.status === "downloading") {
+      b.textContent = "下载中" + (s.progress ? " " + s.progress + "%" : "");
+      return;
+    }
+    clearInterval(updateTimer); updateTimer = null;
+    b.textContent = "检查更新";
+    if (s.status === "completed") toast("新版本已下载完成，正在拉起安装");
+    else if (s.status === "failed") toast(s.error || "下载失败", true);
+  }, 2000);
+}
 
 /* ---------- 车外通道模式（仅 APK 环境可用） ---------- */
 $("#modeBtn").onclick = async () => {
@@ -2360,7 +2498,7 @@ if (!window.Native) {
 setMic(navigator.mediaDevices ? "prompt" : "unknown");
 checkMic();
 refresh();
-setInterval(() => { if (!S.busy) refresh(); }, 4000);
+setInterval(() => { if (!S.busy) refresh(); }, 2000);
 
 /* 车载自检：URL 带 ?autotest=play 时自动播一次「第一个已绑定格子」。
    仅用于 adb 排障（避免 WebView 缩放导致的坐标点击错位），正常启动不会执行。 */

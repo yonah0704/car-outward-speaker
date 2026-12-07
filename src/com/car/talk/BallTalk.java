@@ -65,6 +65,7 @@ final class BallTalk {
     private volatile long downMs;
     private volatile StreamDsp dsp;
     private volatile LiveTalk live;
+    private volatile LocalSpeaker local;
     private volatile int mode;          // 0=连接中 1/2=实时 3=不可用
 
     private Thread recThread, startThread, pipeThread;
@@ -110,6 +111,9 @@ final class BallTalk {
             l.onTalkState(false, "缺少麦克风权限");
             return null;
         }
+        /* 只有用户真的按住 PTT 才建 ADB logcat 监视流：进主界面/切开关都不碰 adb，
+           否则本 ROM 每次新连接都弹「允许USB调试」授权框。 */
+        VrKeyUpMonitor.start(c.getApplicationContext());
         BallTalk t = new BallTalk(c, l);
         CURRENT = t;
         t.downMs = System.currentTimeMillis();
@@ -127,14 +131,20 @@ final class BallTalk {
 
         startThread = new Thread(new Runnable() {
             @Override public void run() {
-                LiveTalk s = new LiveTalk();
                 try {
-                    mode = s.start();
-                    /* 连接期间用户可能已经松手：不要再开播，直接收掉 */
-                    if (stopFlag) { s.stop(); return; }
-                    live = s;
-                    started = true;
-                    listener.onTalkState(true, "车外正在响");
+                    if (TalkHost.isSandbox()) {
+                        local = new LocalSpeaker(OUT_RATE);
+                        started = true;
+                        listener.onTalkState(true, "车内演练中");
+                    } else {
+                        LiveTalk s = new LiveTalk();
+                        mode = s.start();
+                        /* 连接期间用户可能已经松手：不要再开播，直接收掉 */
+                        if (stopFlag) { s.stop(); return; }
+                        live = s;
+                        started = true;
+                        listener.onTalkState(true, "车外正在响");
+                    }
                     pipeThread = new Thread(new Runnable() {
                         @Override public void run() { pipeLoop(); }
                     }, "ball-pipe");
@@ -142,8 +152,9 @@ final class BallTalk {
                 } catch (Exception e) {
                     Log.w(TAG, "实时通道不可用: " + e.getMessage());
                     mode = 3;
-                    s.stop();
-                    listener.onTalkState(false, "车外通道未就绪");
+                    LiveTalk s = live;
+                    if (s != null) s.stop();
+                    listener.onTalkState(false, "通道未就绪");
                 }
             }
         }, "ball-start");
@@ -270,15 +281,18 @@ final class BallTalk {
     }
 
     private void pipeLoop() {
-        LiveTalk s = live;
+        final LiveTalk s = live;
+        final LocalSpeaker spk = local;
         while (true) {
             byte[] c;
             try { c = queue.take(); }
             catch (InterruptedException e) { break; }
             if (c.length == 0) break;
-            if (s == null) break;
-            try { s.push(c, OUT_RATE); }
-            catch (Exception e) { Log.w(TAG, "推流中断: " + e.getMessage()); break; }
+            try {
+                if (s != null) s.push(c, OUT_RATE);
+                else if (spk != null) spk.write(c);
+                else break;
+            } catch (Exception e) { Log.w(TAG, "推流中断: " + e.getMessage()); break; }
         }
     }
 
@@ -295,12 +309,17 @@ final class BallTalk {
                 joinQuiet(pipeThread, 20000);
                 LiveTalk s = live;
                 if (s != null) s.stop();
+                LocalSpeaker spk = local;
+                local = null;
+                if (spk != null) spk.stop();
 
                 double sec = (System.currentTimeMillis() - downMs) / 1000.0;
                 String tail;
-                if (s == null) tail = "通道未就绪";
+                if (s == null && spk == null) tail = "通道未就绪";
+                else if (spk != null) tail = "车内演练";
                 else tail = "已播" + s.playedCount() + "片 · 首片起播" + s.firstPlayMs() + "ms";
                 Log.w(TAG, "喊话结束 按住=" + String.format("%.1f", sec) + "s · " + tail);
+                TalkHost.markLastPtt(System.currentTimeMillis() - downMs);
                 /* 只清自己：收尾期间用户可能已经开了新会话，不能把新的顶掉 */
                 if (CURRENT == BallTalk.this) CURRENT = null;
                 listener.onTalkState(false, "已结束");

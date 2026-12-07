@@ -157,9 +157,10 @@ check(/holdTimer = setTimeout\(\(\) => \{ holdFired = true; openPick\(idx\); \},
       "九格长按 500ms 打开选择器改绑，且吞掉随后的 click");
 check(/长按已设定的格子可更换或清空/.test(html),
       "界面上有可见的长按改绑提示（触屏没有 tooltip）");
-check(/paintSel\(\);\s*play\(S\.sel\);\s*\/\/ 整格就是播放键/.test(tileRender)
+check(/S\.sel = null;/.test(tileRender)
+      && /play\(id\);/.test(tileRender)
       && /\.mini-play\{[^}]*pointer-events:none/.test(html),
-      "点九格任意位置即外放，▶ 退化为提示图标不再单独拦截点击");
+      "点九格任意位置即外放并立刻取消选中，▶ 退化为提示图标不再单独拦截点击");
 
 /* ---------- 10. 环路增益控制 + 会话 PCM 诊断（2026-11-29 第十二轮） ----------
    真人「重复的回音」的根因：AGC 的高增益区间几乎只作用于 -24dB 的回声，
@@ -295,12 +296,13 @@ check(/@media \(min-aspect-ratio: 8\/5\)\{/.test(html)
       && /max-aspect-ratio: 1999\/1000/.test(html)
       && /max-aspect-ratio: 1599\/1000/.test(html),
       "四档自适应：宽屏共用尺寸 / 超宽四列 / 标准横屏三列两行 / 窄屏堆叠");
-check(/@media \(min-aspect-ratio: 2\/1\)\{\s*\.main\{[^}]*grid-template-columns:1\.32fr 1\.95fr 1\.42fr 0\.83fr[^}]*\}\s*\.rowA,\.rowB\{display:contents\}/.test(html),
-      "超宽档仍是实车验证过的四列扁平布局（display:contents）");
+check(/@media \(min-aspect-ratio: 2\/1\)\{[\s\S]{0,300}?\.main\{[^}]*grid-template-columns:1\.32fr 1\.95fr 2\.25fr/.test(html)
+      && /\.rowA\{display:contents\}/.test(html),
+      "超宽档改为三列：右侧控制区四块合并为一列（用户 2026-12-07 定稿）");
 check(!/\.app\{[^}]*min\(/.test(html)
       && /\.app\{width:100%;height:100%;max-width:1400px;max-height:812px/.test(html),
       "移除了 Chromium 66 不支持的 min() 尺寸声明（否则 16:9 上整条失效）");
-check(/@media \(min-aspect-ratio: 8\/5\)\{\s*\.app\{[^}]*max-height:none/.test(html),
+check(/@media \(min-aspect-ratio: 8\/5\)\{[\s\S]{0,120}?\.app\{[^}]*max-height:none/.test(html),
       "宽屏档解除 812px 高度上限，否则 1080 高屏会被压成 812");
 check(!/aspect-ratio\s*:/.test(html.replace(/min-aspect-ratio|max-aspect-ratio/g, "")),
       "不使用 CSS aspect-ratio 属性（Chromium 66 不支持，只能靠媒体查询分档）");
@@ -374,10 +376,11 @@ check(/public static StreamConn stream\(/.test(fs.readFileSync(
 check(/static void onKeyUp\(\)/.test(vrKey)
       && /SAFETY_MS = 60000/.test(vrKey)
       && /按住说话 · 松手结束/.test(html)
-      && /VrKeyUpMonitor\.start\(app\)/.test(host)
       && /VrKeyUpMonitor\.stop\(\)/.test(host)
-      && /VrKeyUpMonitor\.start\(this\)/.test(board),
-      "松手 → onKeyUp 立即收尾；60 秒硬超时兜底；监视器随开关与冷启动启停");
+      && !/VrKeyUpMonitor\.start\(this\)/.test(board)
+      && /VrKeyUpMonitor\.start\(c\.getApplicationContext\(\)\)/.test(
+          fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8")),
+      "松手 → onKeyUp 立即收尾；60 秒硬超时兜底；监视器改为按 PTT 懒启动");
 check(/static boolean isLive\(\)/.test(fs.readFileSync(
           path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8"))
       && /BallTalk\.isLive\(\)/.test(vrKey)
@@ -424,10 +427,10 @@ check(/已就绪：长按语音键只喊话/.test(html)
       "开+已停用=绿色就绪；关+已启用=隐藏，状态块独立于语音键面板");
 
 /* ---- 2026-12-05 音效库波形区让位给九格 ---- */
-check(/\.card-lib \.preview\{flex:none;height:14vh/.test(html)
-      && /\.card-lib \.grid-tiles\{flex:1;grid-auto-rows:minmax\(0,1fr\)/.test(html)
+check(/\.card-lib \.grid-tiles\{flex:1;grid-auto-rows:minmax\(0,1fr\)/.test(html)
+      && /\.card-lib \.preview\{flex:none;height:17vh/.test(html)
       && /\.card-lib \.preview\{flex:none;height:16vh/.test(html),
-      "超宽档波形固定 14vh / 16:9 档 16vh，富余高度全给九格方便点击");
+      "超宽档九格自动吃满剩余高度、底部说明区 17vh（不遮挡也不留空）；16:9 档仍 16vh");
 
 /* ---- 2026-12-05 九格放大后预设名字改两行 ---- */
 check(/\.tile \.nm\{[\s\S]*?-webkit-line-clamp:2/.test(html)
@@ -492,11 +495,10 @@ check(/authFailUntil = System\.currentTimeMillis\(\) \+ 60_000L/.test(localAdb)
 /* ---- 2026-12-07 键盘焦点：收键窗不能一直霸占输入法焦点 ---- */
 check(/OutsideListener/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8"))
       && /ACTION_OUTSIDE/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8"))
-      && /pollImeVisible\(\)/.test(floatBallSrc)
-      && /dumpsys input_method/.test(floatBallSrc)
       && /yieldUntil/.test(floatBallSrc)
+      && !/dumpsys input_method/.test(floatBallSrc)
       && !/FLAG_NOT_TOUCHABLE\s*[\r\n]*\s*\|\s*WindowManager\.LayoutParams\.FLAG_NOT_TOUCH_MODAL/.test(floatBallSrc),
-      "悬浮球收键窗：窗口外触摸 + adb 查输入法状态都触发让焦，且不再用 NOT_TOUCHABLE 吞掉 ACTION_OUTSIDE");
+      "收键窗靠窗口外触摸立即让焦；不再每 2 秒 adb 查输入法（那会弹 USB 授权框），也不再用 NOT_TOUCHABLE 吞掉 ACTION_OUTSIDE");
 
 /* ---- 2026-12-07 授权等待：点了允许后不能继续显示离线 ---- */
 check(/authPending/.test(localAdb)
@@ -526,20 +528,148 @@ check(/window\.onNativePtt/.test(html)
 /* ---- 2026-12-07 版本号 + GitHub 手动检查更新 ---- */
 const appVer = fs.readFileSync(path.join(ROOT, "src/com/car/talk/AppVersion.java"), "utf8");
 const updater = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateChecker.java"), "utf8");
-check(/android:versionName="1\.1\.0"/.test(manifestSrc)
-      && /NAME = "1\.1\.0"/.test(appVer)
+check(/android:versionName="1\.2\.2"/.test(manifestSrc)
+      && /NAME = "1\.2\.2"/.test(appVer)
       && /cartalk-v\$\{VERSION\}\.apk/.test(fs.readFileSync(path.join(ROOT, "build.sh"), "utf8"))
       && /id="verText"/.test(html)
       && /o\.put\("version", AppVersion\.NAME\)/.test(host),
       "版本号单一数据源：manifest/APK 文件名/界面「软件版本」三处一致");
 check(/"\/api\/update\/check"/.test(host)
-      && /"\/api\/update\/open"/.test(host)
       && /releases\/latest/.test(appVer)
       && /version\.json/.test(appVer)
       && /static boolean newer\(/.test(updater)
       && /id="updateBtn"/.test(html)
       && /检查 GitHub 更新/.test(html),
       "手动检查更新：GitHub Releases 优先、version.json 兜底，版本按数字段比较，只在用户点按钮时查询");
+const updDownloader = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateDownloader.java"), "utf8");
+check(/"\/api\/update\/download"/.test(host)
+      && /"\/api\/update\/status"/.test(host)
+      && !/api\/update\/open/.test(host)
+      && /DownloadManager\.Request/.test(updDownloader)
+      && /VISIBILITY_VISIBLE_NOTIFY_COMPLETED/.test(updDownloader)
+      && /STATUS_SUCCESSFUL/.test(updDownloader),
+      "发现新版后不再打开下载页：用户点「立即更新」才用系统 DownloadManager 下载，完成后自动拉起安装界面");
+check(/a\.optString\("url", ""\)/.test(updater)
+      && /application\/octet-stream/.test(updater)
+      && /addRequestHeader\("Accept", "application\/octet-stream"\)/.test(updDownloader)
+      && /VERSION_JSON_API/.test(appVer),
+      "国内车机下载链路：优先 GitHub API 资产接口 + octet-stream 头（github.com 直链实车超时），version.json 也加 API 兜底");
+check(/local_ahead/.test(updater) && /本地验证版/.test(html),
+      "本地验证版高于 GitHub 发布版时如实提示「暂未同步」，不误报「已是最新版本」");
+check(/id="updateSheet"/.test(html)
+      && /id="updateLater"/.test(html)
+      && /id="updateDownload"/.test(html)
+      && /立即更新/.test(html)
+      && /自动拉起安装/.test(html)
+      && /startUpdatePoll\(\)/.test(html)
+      && /ACTION_DOWNLOAD_COMPLETE/.test(fs.readFileSync(
+          path.join(ROOT, "src/com/car/talk/UpdateInstallReceiver.java"), "utf8"))
+      && /REQUEST_INSTALL_PACKAGES/.test(manifestSrc),
+      "检查结果弹窗始终显示；有新版时出现「立即更新」，下载完成广播自动拉起系统安装界面（系统安装器仍确认一次）");
+
+/* ---- 2026-12-07 蓝牙快捷键：主界面合并为单入口 + 二级菜单 ---- */
+check(/id="padEntry"/.test(html)
+      && /id="padSummary"/.test(html)
+      && /id="padSheet"/.test(html)
+      && /\$\("#padEntry"\)\.onclick = \(\) => showSheet\("#padSheet"\)/.test(html)
+      && /function renderPadSummary\(\)/.test(html),
+      "快捷键栏合并为一个「设置快捷键」按钮，点开二级菜单再做按键学习/改绑，主界面显示绑定摘要");
+check(/<section class="card card-pad" id="padCard">[\s\S]{0,600}?<\/section>/.test(html)
+      && !/<section class="card card-pad" id="padCard">[\s\S]{0,600}?id="padList"/.test(html)
+      && /data-snd/.test(html)
+      && /renderPad\(\)/.test(html),
+      "快捷键四行列表已移出主界面卡片，完整设置项保留在弹层内，功能未删");
+
+/* ---- 2026-12-07 方向盘圆键同步可靠性 ---- */
+check(/"\/api\/ptt\/native"/.test(host)
+      && /syncPttToPage\(\)/.test(board)
+      && /post\("\/api\/ptt\/native"/.test(html)
+      && /pttPending/.test(board),
+      "原生 PTT 状态既主动推送也由页面握手补拉，避免 JS 未加载完时方向键同步丢失");
+
+/* ---- 2026-12-07 超宽屏右侧四块合并为一列 ---- */
+check(/grid-template-columns:1\.32fr 1\.95fr 2\.25fr/.test(html)
+      && /\.rowB\{display:flex;flex-direction:column;grid-area:1\/3\/2\/4;[\s\S]{0,120}overflow-y:auto/.test(html)
+      && /\.card-lib \.grid-tiles\{flex:1;grid-auto-rows:minmax\(0,1fr\)/.test(html)
+      && /\.card-lib \.preview\{flex:none;height:17vh/.test(html),
+      "超宽屏右侧四块合并为一列且整栏一起滚动（快捷键不再单独锁定）；九格吃满剩余高度");
+
+/* ---- 2026-12-07 点音效后取消选中 ---- */
+check(/S\.sel = null;/.test(html)
+      && /post\("\/api\/select", \{ id: null \}\)/.test(html)
+      && /play\(id\);/.test(html),
+      "点九格立即播放后清除选中态，下次点别的格子一步到位，无需先选中");
+
+/* ---- 2026-12-07 五项修复：最近外放 / 演练路由 / 前台隐藏球 / 更新自检 ---- */
+check(/markLastPtt/.test(host)
+      && /TalkHost\.markLastPtt/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8"))
+      && /setInterval\(\(\) => \{ if \(!S\.busy\) refresh\(\); \}, 2000\)/.test(html),
+      "原生 PTT 结束也写入「最近一次外放」，页面 2 秒刷新，信息不再滞后");
+check(/class LocalSpeaker/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/LocalSpeaker.java"), "utf8"))
+      && /LocalSpeaker\.playOnce\(pcm, RATE\)/.test(host)
+      && /else if \(spk != null\) spk\.write\(out\)/.test(host)
+      && /TalkHost\.isSandbox\(\)/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8")),
+      "演练=车内 AudioTrack 出声且不下发 QNX；车外=只走 QNX 不外放本地，三条播放链互斥");
+check(/public static void setBallVisible\(boolean show\)/.test(floatBallSrc)
+      && /FloatBallService\.setBallVisible\(false\)/.test(board)
+      && /FloatBallService\.setBallVisible\(true\)/.test(board)
+      && /BoardActivity\.isForeground\(\)/.test(floatBallSrc),
+      "App 前台隐藏系统悬浮球本体（收键窗保留），onPause 再显示");
+check(/update:check/.test(board) && /UpdateChecker\.check\(getApplicationContext\(\)\)/.test(board)
+      && /for \(int attempt = 0; attempt < 2; attempt\+\+\)/.test(updater)
+      && /GitHub 网络不可达或 API 限流/.test(updater),
+      "新增 --es test update:check 自检口；GitHub 请求失败重试一次并给明确错误，不再笼统「网络不可用」");
+
+/* ---- 2026-12-07 严重 bug：进界面弹 USB 授权框 ---- */
+check(!/VrKeyUpMonitor\.start/.test(board)
+      && /if \(on\) VrKeyUpMonitor\.start\(app\); else VrKeyUpMonitor\.stop\(\)/.test(host)
+      && /vrkey_default_off_v2/.test(host)
+      && /if \(online \|\| LocalAdb\.isAuthPending\(\)\)/.test(upMon),
+      "方向盘键首次默认关闭；用户手动开启时才初始化松手监视并弹一次授权，已在线/等授权时不重复建连接");
+check(/o\.put\("ok", true\)/.test(updater)
+      && /o\.put\("ok", false\)/.test(updater),
+      "UpdateChecker 返回体带 ok 字段，桥接层不再把成功检查误判成「网络不可用」");
+
+/* ---- 2026-12-07 长按方向盘闪退 + 关开关弹授权框 ---- */
+check(/new java\.util\.ArrayList<LocalAdb\.StreamConn>\(LIVE\)/.test(
+          fs.readFileSync(path.join(ROOT, "src/com/car/talk/VrKeyUpMonitor.java"), "utf8"))
+      && !/for \(LocalAdb\.StreamConn c : LIVE\) c\.close\(\)/.test(
+          fs.readFileSync(path.join(ROOT, "src/com/car/talk/VrKeyUpMonitor.java"), "utf8")),
+      "VrKeyUpMonitor.closeAll 用快照遍历，修复 close 回调删 LIVE 导致的 ConcurrentModificationException 闪退");
+check(!/Iccoa\.startFix\(app, desiredIccoa\)/.test(host)
+      && !/boolean desiredIccoa = !on/.test(host),
+      "方向盘开关不再自动触发 ICCOA 修复（那条路走 adb 会弹授权框），需要时手动点一键修复");
+check(/#updateSheet \.sheet-box\{width:92vw;width:min\(560px,92vw\)\}/.test(html)
+      && !/style="width:92vw;width:min\(760px/.test(html)
+      && /#padSheet \.sheet-box\{width:92vw;width:min\(620px,92vw\)\}/.test(html)
+      && /#updateInfo\{font-size:var\(--fs-s\)/.test(html)
+      && /#updateNotes\{font-size:var\(--fs-s\)/.test(html),
+      "更新结果弹窗与快捷键二级菜单都收窄，正文/说明/按钮都用统一三档字号（去掉旧内联 760px）");
+
+/* ---- 2026-12-07 全界面三档字号：最小档=九格音效名 ---- */
+const rawFont = html.match(/font-size:\s*(?!var\(--fs-)[^;}]+[;}]/g) || [];
+check(/--fs-s:11px; --fs-m:13px; --fs-l:18px/.test(html)
+      && /:root\{--fs-s:2\.2vh; --fs-m:2\.8vh; --fs-l:3\.6vh\}/.test(html)
+      && /\.tile \.nm\{font-size:var\(--fs-s\)/.test(html)
+      && /\.pad-entry \.ttl\{font-size:var\(--fs-s\)/.test(html)
+      && rawFont.length === 0,
+      "全界面字体只用小/中/大三档（车机 2.2/2.8/3.6vh，普通屏 11/13/18px），最小档等于九格音效名，无遗留 9~11px 小字");
+
+/* ---- 2026-12-07 波形回归：点完取消选中后仍显示播放波形；原生 PTT 也有波形 ---- */
+check(/previewId: null/.test(html)
+      && /const sel = S\.previewId != null \? S\.previewId :/.test(html)
+      && /S\.previewId = id;\s*\/\/ 点完清除选中也要保留波形/.test(html)
+      && /S\.previewId = null;\s*renderPreview\(\);/.test(html),
+      "点九格播放后仍用 previewId 渲染真实包络，播完再清；选中态依然一点即播");
+check(/function startNativeWave\(\)/.test(html)
+      && /function stopNativeWave\(\)/.test(html)
+      && /startNativeWave\(\);/.test(html)
+      && /stopNativeWave\(\);/.test(html),
+      "方向盘/悬浮球原生 PTT 期间也喂滚动包络，波形图不再空白");
+
+check(/web\.clearCache\(true\);/.test(board)
+      && /web\.loadUrl\(PAGE/.test(board),
+      "冷启动只清 WebView HTTP 缓存，换 APK 不吃旧页面；不清应用数据/音效库");
 
 console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
 process.exit(fail ? 1 : 0);

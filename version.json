@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.1.0/cartalk-v1.1.0.apk",
-  "notes": "v1.1.0：收键窗输入法焦点让渡、USB 授权等待 5 分钟与三态显示、方向盘按键同步界面圆键、版本号与手动检查更新。"
+  "version": "1.2.2",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.2/cartalk-v1.2.2.apk",
+  "notes": "v1.2.2：方向盘语音键默认关闭、开启时才申请USB授权；修复长按方向盘闪退；预设播放与说话波形恢复；演练/车外音频互斥；前台隐藏悬浮球；检查更新结果弹窗可立即更新并自动拉起安装；九格点一下即播；全界面字号统一三档。"
 }
