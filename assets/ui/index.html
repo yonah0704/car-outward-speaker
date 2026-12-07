@@ -927,6 +927,11 @@
             <span data-page-node-id="nAjdmQoZiSNNQwKBx5jWod" class="v" id="chText">已连接 · 直连车外喇叭</span>
             <button data-page-node-id="1xyuRybydMtGYoJwiebTZm" class="act" id="modeBtn" title="切换演练 / 车外">切到演练</button>
           </div>
+          <div class="sysrow">
+            <span class="k"><i class="ok"></i>软件版本</span>
+            <span class="v" id="verText">1.1.0</span>
+            <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
+          </div>
         </section>
       </div>
 
@@ -988,7 +993,8 @@
    上次退出前选中的音效补回来；null 表示确实没选（波形显示空曲线）。
    sel 存的是**音效 id**（不是槽位号）：悬浮球和空格键都靠它，原生那边也只认 id。 */
 const S = { sel: undefined, recording: false, state: "IDLE", busy: false, enabled: true,
-            lib: [], slots: [], pad: [], padLearn: -1, upload: {}, settings: {}, ptt: null };
+            lib: [], slots: [], pad: [], padLearn: -1, upload: {}, settings: {}, ptt: null,
+            nativePtt: false, vrmonStatus: "offline", version: "" };
 /* 固定 9 格 —— 与 SoundLib.SLOTS 必须一致，改这里要同步改那边 */
 const SLOT_N = 9;
 const $ = s => document.querySelector(s);
@@ -1319,6 +1325,9 @@ function renderState(st) {
   S.state = st.state; S.settings = st.settings || {}; S.upload = st.upload || {};
   S.slots = st.slots || [];
   S.enabled = !!st.enabled; S.ptt = st.ptt || null;
+  S.version = st.version || "";
+  S.vrmon = !!st.vrmon;
+  S.vrmonStatus = st.vrmon_status || (S.vrmon ? "online" : "offline");
   S.overlay = st.overlay; S.overlayAllowed = !!st.overlay_allowed;
   /* iccoa 是 boolean：false = 已禁用（正常），true = 仍启用（需提示）。
      写成 `st.iccoa || null` 会把 false 吞成 null，结果提示框永远停在「检测中…」。 */
@@ -1375,7 +1384,13 @@ function renderState(st) {
   renderSettings(S.settings);
   /* APK 环境：系统权限状态由原生上报（WebView 的 permissions.query 永远回 prompt） */
   if (st.mic) setMic(st.mic);
+  renderVersion();
   renderChain(st.state);
+}
+
+function renderVersion() {
+  const el = $("#verText");
+  if (el) el.textContent = S.version || "—";
 }
 
 function renderLastRun(lr) {
@@ -1398,8 +1413,16 @@ function renderSettings(s) {
   const mon = $("#vrMonText");
   if (mon) {
     mon.style.display = "";
-    mon.textContent = S.vrmon ? "在线 · 松手即停" : "离线 · 松手不会即时结束（60 秒自动收尾）。App 在自动重连，若车机屏幕弹「允许USB调试」点允许即恢复";
-    mon.style.color = S.vrmon ? "" : "var(--warn)";
+    if (S.vrmonStatus === "online") {
+      mon.textContent = "在线 · 松手即停";
+      mon.style.color = "";
+    } else if (S.vrmonStatus === "auth") {
+      mon.textContent = "等待USB授权 · 车机屏幕点「允许USB调试」后立即恢复";
+      mon.style.color = "var(--warn)";
+    } else {
+      mon.textContent = "离线 · 松手不会即时结束（60 秒自动收尾）。App 在自动重连";
+      mon.style.color = "var(--warn)";
+    }
   }
   /* 「喊话时长」选择器已删（2026-12-05 实车定稿：松手事件可实时感知，
      真 PTT「按住说话 · 松手结束」，不再定时收尾）。 */
@@ -1542,6 +1565,24 @@ function setPttLevel(v) {
 }
 function pttIdle() { setPttLabel("按住说话 · 即说即出", false); setPttLevel(0); }
 
+/* 方向盘语音键走原生 BallTalk 采集，不走页面 getUserMedia。
+   原生起喊/松手时通过 evaluateJavascript 调这里：前台只同步左侧圆键，
+   不再弹「按住说话 · 松手结束」这类文字 toast（2026-12-07 用户定稿）。 */
+window.onNativePtt = function (active, source) {
+  S.nativePtt = !!active;
+  if (S.nativePtt) {
+    pttBtn.classList.add("rec");
+    setPttLabel("方向盘喊话中 · 松手结束", true);
+    setPttLevel(0.45);
+    pttBtn.disabled = true;
+  } else {
+    if (rec || recOpening) return;        // 页面自己在录，别把它的红键抹掉
+    pttBtn.classList.remove("rec");
+    pttBtn.disabled = !S.enabled;
+    pttIdle();
+  }
+};
+
 /* 线性插值重采样：设备不给 16 kHz 时兜底 */
 /* 降采样前的抗混叠低通（二阶 Butterworth）。
    车机 Chromium 66 会忽略 AudioContext({sampleRate:16000})，实车
@@ -1610,7 +1651,7 @@ function b64bytes(u8) {
 }
 
 async function startRec() {
-  if (rec || recOpening || S.busy) return;
+  if (rec || recOpening || S.busy || S.nativePtt) return;   // 方向盘原生喊话时不重复开页面录音
   if (!S.enabled) { toast("喊话音效已关闭", true); return; }
   if (S.state && S.state !== "IDLE") { toast("上一次喊话尚未恢复现场", true); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1918,7 +1959,7 @@ function renderIccoa(enabled, vrOn) {
   box.className = "vrwarn";
   const fixRunning = S.iccoa_fix === "running";
   const fixDone = S.iccoa_fix === "ok" || S.iccoa_fix === "fail";
-  const ADB_HINT = '执行时车机屏幕会弹「允许USB调试」，点「允许」即可。这台车机的「一律允许」实际不会被保存，但 App 全程只复用一条连接，正常只弹一次；车机重启或连接断开后会再弹，属正常现象。';
+  const ADB_HINT = '执行时车机屏幕会弹「允许USB调试」，点「允许」即可。这台车机的「一律允许」实际不会被保存，但 App 全程只复用一条连接，正常只弹一次；同一条连接会等你最多 5 分钟，点完立即恢复，界面会显示「等待USB授权」而不是误报离线。';
   let head = (needEnable
     ? '原车长按由 Carlink 提供，点「一键恢复」自动处理。' + ADB_HINT
     : '首次启用请停用 Carlink 一次，避免长按时两边同时激活。点「一键停用」，' + ADB_HINT);
@@ -2237,6 +2278,18 @@ async function importUsb(i) {
   toast("已导入：" + r.name);
   refresh();
 }
+
+/* ---------- 手动检查 GitHub 更新（只提示，不自动安装） ---------- */
+$("#updateBtn").onclick = async () => {
+  if (!window.Native) { toast("网页版不支持检查更新", true); return; }
+  toast("正在检查 GitHub 更新…");
+  const r = await post("/api/update/check", {});
+  if (!r.ok || r.error) { toast("检查失败：" + (r.error || "网络不可用"), true); return; }
+  if (!r.update) { toast("已是最新版本 " + (r.latest || r.current)); return; }
+  toast("发现新版本 " + r.latest + "，已打开下载页");
+  const b = await post("/api/update/open", { url: r.url || "" });
+  if (!b.ok) toast(b.error || "下载页打不开", true);
+};
 
 /* ---------- 车外通道模式（仅 APK 环境可用） ---------- */
 $("#modeBtn").onclick = async () => {

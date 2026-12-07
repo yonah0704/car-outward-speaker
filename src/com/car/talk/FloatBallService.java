@@ -72,12 +72,13 @@ public class FloatBallService extends Service {
     private PadKeyCatchView keyCatch;
     private WindowManager.LayoutParams keyLp;
 
-    /* ---- 焦点让渡（2026-12-05） ----
+    /* ---- 焦点让渡（2026-12-05 / 2026-12-07） ----
      * 根因：手柄收键窗是常驻「可聚焦」窗口，从添加那一刻起就霸占全系统唯一焦点。
-     * 行车记录仪（exdvr）这类视频应用要求「自己持有窗口焦点」才起预览流，
-     * 被抢焦点后界面渲染成空白（实车复现：车外喊话一停，exdvr 立刻正常）。
-     * 方案：检测到让渡名单里的应用成为前台时，把收键窗临时改为不可聚焦、
-     * 把焦点还给对方；对方退出后自动拿回来。名单外的应用不受影响，手柄键照常。 */
+     * 行车记录仪（exdvr）被抢焦点后界面空白；其它应用点输入框时，输入法也因为
+     * 焦点不在输入框而弹不出来（用户 2026-12-07 实测：关掉悬浮球就正常）。
+     * 方案：三类情况立刻让出焦点——① 让渡名单里的视频应用前台；② 本车 adb
+     * 查到输入法正在显示；③ 用户点了收键窗之外的任何位置（WATCH_OUTSIDE_TOUCH）。
+     * 让出后输入法/原应用能正常拿焦点；条件消失后自动拿回，手柄快捷键继续可用。 */
     private static final String[] FOCUS_YIELD_PKGS = {
             "com.gwm.app.exdvr",          // 行车记录仪
             "com.gwm.app.media.usbvideo", // USB 视频
@@ -85,6 +86,10 @@ public class FloatBallService extends Service {
     private android.app.usage.UsageStatsManager usm;
     private volatile String lastFg;
     private volatile boolean keyCatchFocusable = true;
+    /** 本车 adb 查到的输入法显示状态（键盘弹不出来时这个为 true） */
+    private volatile boolean imeVisible;
+    /** 窗口外触摸后的临时让焦截止时间；adb 离线时也要保证键盘能用 */
+    private volatile long yieldUntil;
     private Thread yieldThread;
     private GradientDrawable bg;
     private WindowManager.LayoutParams lp;
@@ -161,7 +166,7 @@ public class FloatBallService extends Service {
 
     /* ---- 焦点让渡的实现 ---- */
 
-    /** 每 2 秒查一次前台应用；命中让渡名单就把收键窗改成不可聚焦。 */
+    /** 每 2 秒查一次前台应用 + 输入法显示状态，决定收键窗是否让焦。 */
     private void startFocusYield() {
         try {
             usm = (android.app.usage.UsageStatsManager)
@@ -169,20 +174,19 @@ public class FloatBallService extends Service {
         } catch (Throwable t) {
             usm = null;
         }
-        if (usm == null) {
-            Log.w(TAG, "焦点让渡不可用：无 UsageStatsManager");
-            return;
-        }
         yieldThread = new Thread(new Runnable() {
             @Override public void run() {
                 boolean warnedNoPerm = false;
                 while (running) {
                     String fg = pollForeground();
-                    if (fg == null && !warnedNoPerm) {
+                    if (fg == null && usm != null && !warnedNoPerm) {
                         warnedNoPerm = true;
-                        Log.w(TAG, "读不到前台应用（需 appops PACKAGE_USAGE_STATS），收键窗保持可聚焦");
+                        Log.w(TAG, "读不到前台应用（需 appops GET_USAGE_STATS），只用输入法状态和窗口外触摸让焦");
                     }
-                    boolean yield = fg != null && inYieldList(fg);
+                    imeVisible = pollImeVisible();
+                    boolean yield = imeVisible
+                            || System.currentTimeMillis() < yieldUntil
+                            || (fg != null && inYieldList(fg));
                     setKeyCatchFocusable(!yield);
                     try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
                 }
@@ -190,7 +194,24 @@ public class FloatBallService extends Service {
         }, "focus-yield");
         yieldThread.setDaemon(true);
         yieldThread.start();
-        Log.w(TAG, "焦点让渡线程已启动，名单=" + java.util.Arrays.toString(FOCUS_YIELD_PKGS));
+        Log.w(TAG, "焦点让渡线程已启动（输入法/视频应用/窗口外触摸），名单="
+                + java.util.Arrays.toString(FOCUS_YIELD_PKGS));
+    }
+
+    /**
+     * 用本车 adb 查输入法是否正在显示。这是系统级状态，普通 App 的
+     * InputMethodManager.isAcceptingText() 只看自己进程，看不到别的输入框。
+     * 查询失败时保持上次值（而不是误判「没键盘」把焦点抢回来）。
+     */
+    private boolean pollImeVisible() {
+        try {
+            String out = LocalAdb.runQuiet(getApplicationContext(), "dumpsys input_method");
+            return out.contains("mInputShown=true")
+                    || out.contains("mInputVisible=true")
+                    || out.contains("mShowRequested=true");
+        } catch (Throwable t) {
+            return imeVisible;
+        }
     }
 
     /** 用 UsageEvents 的 MOVE_TO_FOREGROUND/ACTIVITY_RESUMED（type=1）追踪前台包名。
@@ -341,7 +362,8 @@ public class FloatBallService extends Service {
 
         /* 手柄后台收键窗口：1×1 透明、可聚焦、不拦触摸。
            悬浮球本体保持 FLAG_NOT_FOCUSABLE 不影响拖动，收键交给这个独立窗口。
-           探测阶段 PROBE=true 只打 log 不执行动作。 */
+           2026-12-07：不能加 FLAG_NOT_TOUCHABLE，否则 WATCH_OUTSIDE_TOUCH
+           收不到「用户点了别的输入框」这个让焦信号。 */
         addKeyCatch(type);
     }
 
@@ -350,10 +372,18 @@ public class FloatBallService extends Service {
             keyCatch = new PadKeyCatchView(this);
             keyCatch.setFocusable(true);
             keyCatch.setFocusableInTouchMode(true);
+            keyCatch.setOutsideListener(new PadKeyCatchView.OutsideListener() {
+                @Override public void onOutside() {
+                    /* 用户点了其它界面（尤其是输入框）：马上让焦 60 秒，
+                       adb 查到输入法仍在显示时会继续让，直到键盘收起。 */
+                    yieldUntil = System.currentTimeMillis() + 60_000L;
+                    setKeyCatchFocusable(false);
+                    Log.w(TAG, "窗口外触摸 → 收键窗让焦 60 秒（键盘优先）");
+                }
+            });
             keyLp = new WindowManager.LayoutParams(
                     1, 1, type,
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                     PixelFormat.TRANSPARENT);
             keyLp.gravity = Gravity.TOP | Gravity.LEFT;

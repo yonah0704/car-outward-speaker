@@ -473,8 +473,9 @@ check(/iccoaFix/.test(html)
 check(/ADB_HINT = '执行时车机屏幕会弹「允许USB调试」/.test(html)
       && /「一律允许」实际不会被保存/.test(html)
       && /全程只复用一条连接/.test(html)
-      && /点「允许USB调试」/.test(html),
-      "一键修复全程预告/提示屏幕授权弹框，并如实告知本 ROM「一律允许」不保存");
+      && /最多 5 分钟/.test(html)
+      && /等待USB授权/.test(html),
+      "一键修复全程预告/提示屏幕授权弹框，说明同一连接等 5 分钟、点允许后自动恢复为「等待授权」而非离线");
 
 /* ---- 2026-12-05 授权弹窗风暴：共享一条多路复用长连接 + 全局认证退避 ----
    用户实测勾了「一律允许」仍连续弹框：本 ROM 授权只对当前 TCP 连接生效，
@@ -487,6 +488,58 @@ check(/authFailUntil/.test(localAdb)
 check(/authFailUntil = System\.currentTimeMillis\(\) \+ 60_000L/.test(localAdb)
       && /换地址等于再弹一次授权框/.test(localAdb),
       "认证失败全局退避 60 秒；只有 socket 连不上才换 IP，认证层失败绝不换地址重连");
+
+/* ---- 2026-12-07 键盘焦点：收键窗不能一直霸占输入法焦点 ---- */
+check(/OutsideListener/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8"))
+      && /ACTION_OUTSIDE/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8"))
+      && /pollImeVisible\(\)/.test(floatBallSrc)
+      && /dumpsys input_method/.test(floatBallSrc)
+      && /yieldUntil/.test(floatBallSrc)
+      && !/FLAG_NOT_TOUCHABLE\s*[\r\n]*\s*\|\s*WindowManager\.LayoutParams\.FLAG_NOT_TOUCH_MODAL/.test(floatBallSrc),
+      "悬浮球收键窗：窗口外触摸 + adb 查输入法状态都触发让焦，且不再用 NOT_TOUCHABLE 吞掉 ACTION_OUTSIDE");
+
+/* ---- 2026-12-07 授权等待：点了允许后不能继续显示离线 ---- */
+check(/authPending/.test(localAdb)
+      && /300_000L/.test(localAdb)
+      && /runQuiet/.test(localAdb)
+      && /authPending = false;\s*authFailUntil = 0/.test(localAdb),
+      "LocalAdb：同一条 socket 等授权最长 5 分钟，用户点允许后立即认证成功并清掉退避");
+check(/public static String status\(\)/.test(upMon)
+      && /LocalAdb\.isAuthPending\(\)/.test(upMon)
+      && /o\.put\("vrmon_status"/.test(host)
+      && /等待USB授权/.test(html),
+      "松手监视三态 online/auth/offline：等授权时界面显示「等待USB授权」，不再误报离线");
+
+/* ---- 2026-12-07 方向盘按键与页面圆键同步 ---- */
+check(/notifyPtt\(/.test(board)
+      && /isForeground\(\)/.test(board)
+      && /setNativePtt\(true, "vrkey"\)/.test(vrKey)
+      && /setNativePtt\(false, "vrkey"\)/.test(vrKey)
+      && /toastIfBackground/.test(vrKey),
+      "方向盘长按由原生同步页面圆键；前台不弹文字 toast，后台松手弹「喊话结束」");
+check(/window\.onNativePtt/.test(html)
+      && /方向盘喊话中/.test(html)
+      && /S\.nativePtt/.test(html)
+      && !/toast\(APP, "按住说话 · 松手结束"\)/.test(vrKey),
+      "页面圆键响应原生起喊/松手事件，不再弹起喊 toast");
+
+/* ---- 2026-12-07 版本号 + GitHub 手动检查更新 ---- */
+const appVer = fs.readFileSync(path.join(ROOT, "src/com/car/talk/AppVersion.java"), "utf8");
+const updater = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateChecker.java"), "utf8");
+check(/android:versionName="1\.1\.0"/.test(manifestSrc)
+      && /NAME = "1\.1\.0"/.test(appVer)
+      && /cartalk-v\$\{VERSION\}\.apk/.test(fs.readFileSync(path.join(ROOT, "build.sh"), "utf8"))
+      && /id="verText"/.test(html)
+      && /o\.put\("version", AppVersion\.NAME\)/.test(host),
+      "版本号单一数据源：manifest/APK 文件名/界面「软件版本」三处一致");
+check(/"\/api\/update\/check"/.test(host)
+      && /"\/api\/update\/open"/.test(host)
+      && /releases\/latest/.test(appVer)
+      && /version\.json/.test(appVer)
+      && /static boolean newer\(/.test(updater)
+      && /id="updateBtn"/.test(html)
+      && /检查 GitHub 更新/.test(html),
+      "手动检查更新：GitHub Releases 优先、version.json 兜底，版本按数字段比较，只在用户点按钮时查询");
 
 console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
 process.exit(fail ? 1 : 0);

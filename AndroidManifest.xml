@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.car.talk"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="2"
+    android:versionName="1.1.0">
 
     <!-- 车机 Android 9 对 targetSdk<4 的 app 强制小窗兼容模式（窗口只有 810×320），
          导致 WebView 显示不全。明确声明 targetSdk 28 恢复正常全屏。 -->

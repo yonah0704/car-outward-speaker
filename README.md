@@ -9,7 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
-[![Tests](https://img.shields.io/badge/tests-119%20passing-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-126%20passing-brightgreen)](#测试)
+[![Version](https://img.shields.io/badge/version-v1.1.0-blue)](#手动检查更新)
 
 </div>
 
@@ -87,7 +88,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk.apk（首次构建自动生成本地签名 keystore.jks，不入库）
+# 产物：out/cartalk-v1.1.0.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -108,6 +109,15 @@ adb install -r out/cartalk.apk
 首次打开按界面提示完成悬浮窗 / 麦克风权限申请；长按桌面悬浮球或方向盘语音键
 即可开始喊话。
 
+### 手动检查更新
+
+应用「系统与权限」卡片显示当前版本（与 APK 文件名、AndroidManifest 同源），
+点「检查更新」会查询 GitHub Releases/latest；仓库尚未发 Release 时退回读取
+`version.json`。发现新版本只会打开下载页，**不会静默下载或自动安装**。
+
+发布新版本流程：改 `AndroidManifest.xml` 的 `versionCode/versionName` → 构建
+`out/cartalk-v<版本>.apk` → 在 GitHub 建 Release 并上传 APK → 更新 `version.json`。
+
 ## 目标设备与约束
 
 - 适配目标：坦克400 Hi4-T（2023/2024/2025 款）的原厂 Android 9 车机，
@@ -126,7 +136,7 @@ adb install -r out/cartalk.apk
 ├── AndroidManifest.xml      # minSdk21/targetSdk28，声明权限
 ├── build.sh                 # aapt2 + javac + d8 + apksigner 全链路构建
 ├── test.sh                  # 离线自检入口（无需车机）
-├── src/com/car/talk/        # 24 个 Java 类（UI/音频/通道/外设/工具）
+├── src/com/car/talk/        # 26 个 Java 类（UI/音频/通道/外设/工具/更新检查）
 ├── assets/ui/               # WebView 页面 + JS 桥 + 上传页
 ├── res/                     # 应用图标与资源
 ├── lib/                     # 依赖库
@@ -136,9 +146,14 @@ adb install -r out/cartalk.apk
 ## 常见问题
 
 **Q: 为什么松手有时不结束？**
-松手检测依赖本机 ADB 监听车机按键日志。车机重启后授权会清空、监听会短暂离线，
-界面会显示「松手监视：离线」并在起喊时 toast 预警——在车机屏幕点掉「允许USB调试」
-弹框即恢复。
+松手检测依赖本机 ADB 监听车机按键日志。车机重启后授权会清空，界面会显示
+「松手监视：等待USB授权」；同一条连接会等你最多 5 分钟，在车机屏幕点掉
+「允许USB调试」弹框后立即恢复为「在线 · 松手即停」，不会继续误报离线。
+
+**Q: 开了悬浮球后别的应用弹不出键盘？**
+手柄收键窗必须拿焦点才能收到后台按键，但一直霸占焦点会让别的输入框拿不到输入法。
+v1.1.0 起：窗口外触摸或检测到输入法显示时立即让焦，键盘收起后自动拿回；
+行车记录仪等视频应用仍沿用原来的让焦名单。
 
 **Q: 车机桌面闪一下重启是怎么回事？**
 切换语音键联动时需要启用/停用车机的互联服务包，部分车机启动器对此类包状态变化

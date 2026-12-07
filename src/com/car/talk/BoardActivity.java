@@ -45,6 +45,9 @@ public class BoardActivity extends Activity {
 
     private WebView web;
     private TalkHost host;
+    /** 页面是否在前台：后台用方向盘键喊话时，松手要弹文字提示；前台只点亮按钮 */
+    private static volatile boolean foreground;
+    public static boolean isForeground() { return foreground; }
     /** 页面 file input 的系统选择器回调，选完必须回吐，否则下次点击无响应 */
     private android.webkit.ValueCallback<android.net.Uri[]> fileCb;
 
@@ -578,7 +581,32 @@ public class BoardActivity extends Activity {
      */
     @Override protected void onResume() {
         super.onResume();
+        foreground = true;
         if (host != null) host.onHostResume();
+    }
+
+    @Override protected void onPause() {
+        foreground = false;
+        super.onPause();
+    }
+
+    /**
+     * 方向盘语音键在原生层起喊/收尾时，同步点亮（或熄灭）页面左侧圆形按键。
+     * 走 evaluateJavascript 而不是页面轮询：500ms 起喊、松手即停都要即时反馈。
+     */
+    void notifyPtt(final boolean active, final String source) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (web == null) return;
+                String src = source == null ? "" : source.replace("\\", "\\\\").replace("\"", "\\\"");
+                try {
+                    web.evaluateJavascript("window.onNativePtt && window.onNativePtt("
+                            + active + ",\"" + src + "\")", null);
+                } catch (Throwable t) {
+                    Log.w(TAG, "同步方向盘喊话状态失败: " + t);
+                }
+            }
+        });
     }
 
     @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
@@ -593,6 +621,7 @@ public class BoardActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        foreground = false;
         super.onDestroy();
         if (host != null) host.shutdown();
         if (web != null) {

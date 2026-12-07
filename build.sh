@@ -5,7 +5,7 @@
 #   - Android SDK（build-tools 28.0.3 + platforms/android-28），通过 ANDROID_SDK 指定
 #   - JDK 17（javac/d8/apksigner），通过 JAVA_HOME 指定或已在 PATH
 # 用法：
-#   ./build.sh [输出.apk 路径]   # 默认输出 out/cartalk.apk
+#   ./build.sh [输出.apk 路径]   # 默认输出 out/cartalk-v<版本号>.apk
 # 签名：
 #   首次构建会自动用 keytool 生成本地密钥 keystore.jks（已加入 .gitignore，
 #   不会提交）。想用固定签名，把 keystore.jks 放到项目根目录即可。
@@ -16,7 +16,8 @@ BT="$SDK/build-tools/28.0.3"
 JAR="$SDK/platforms/android-28/android.jar"
 export JAVA_HOME="${JAVA_HOME:-$HOME/.local/opt/jdk17/Contents/Home}"
 export PATH="$JAVA_HOME/bin:$BT:$PATH"
-OUT="${1:-$ROOT/out/cartalk.apk}"
+VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$ROOT/AndroidManifest.xml" | head -1)
+OUT="${1:-$ROOT/out/cartalk-v${VERSION}.apk}"
 KS="$ROOT/keystore.jks"
 PASS="${KS_PASS:-cartalk}"
 BUILD="$ROOT/build"

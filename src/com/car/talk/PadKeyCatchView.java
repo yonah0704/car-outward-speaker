@@ -24,8 +24,26 @@ final class PadKeyCatchView extends View {
     /** 探测开关：true 只打 log 不动作；正式版 false */
     static volatile boolean PROBE = false;
 
+    /** 收到窗口外触摸时通知宿主：用户点了别的输入框，立刻让出键盘焦点 */
+    interface OutsideListener { void onOutside(); }
+    private OutsideListener outside;
+
+    void setOutsideListener(OutsideListener l) { outside = l; }
+
     PadKeyCatchView(Context c) {
         super(c);
+    }
+
+    /**
+     * 窗口带 NOT_TOUCH_MODAL|WATCH_OUTSIDE_TOUCH，用户点别的界面时这里会收到
+     * ACTION_OUTSIDE（触摸本身仍交给后面的应用）。这是「键盘优先」判定的最快信号：
+     * 一旦发生，立刻把收键窗改成 NOT_FOCUSABLE，输入法才能被输入框拿走焦点。
+     */
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE && outside != null) {
+            outside.onOutside();
+        }
+        return super.dispatchTouchEvent(e);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {

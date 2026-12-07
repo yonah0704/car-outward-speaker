@@ -153,6 +153,19 @@ public class TalkHost {
     /** 系统悬浮球（Service）拿不到页面状态，只能通过这个入口回调播放 */
     static volatile TalkHost CURRENT;
 
+    /* 方向盘语音键走原生 BallTalk，不走页面录音；这里记下它正在喊话，
+       用于页面左侧圆键同步点亮，以及 state 回报。 */
+    private volatile boolean nativePtt;
+    private volatile String nativePttSource = "";
+
+    static void setNativePtt(boolean active, String source) {
+        TalkHost h = CURRENT;
+        if (h == null) return;
+        h.nativePtt = active;
+        h.nativePttSource = active && source != null ? source : "";
+        if (h.ui != null) h.ui.notifyPtt(active, h.nativePttSource);
+    }
+
     // ================================================================
     // 唯一入口
     // ================================================================
@@ -252,6 +265,18 @@ public class TalkHost {
             if ("/api/iccoa/fix".equals(path)) {
                 Iccoa.startFix(app, body.optBoolean("enable", true));
                 return sync(ok());
+            }
+
+            /* 手动检查更新：只查 GitHub，不自动下载/安装 */
+            if ("/api/update/check".equals(path))
+                return async(new Task() {
+                    @Override public JSONObject run() throws Exception {
+                        return UpdateChecker.check(app);
+                    }
+                }, jsId);
+            if ("/api/update/open".equals(path)) {
+                final String url = body.optString("url", "");
+                return sync(openUrl(url));
             }
 
             /* ---- 快捷键（喊话 1 路 + 音效 3 路） ---- */
@@ -432,9 +457,13 @@ public class TalkHost {
         /* 一键修复进度：running=进行中（可能等屏幕授权）、ok/fail=已完成 */
         o.put("iccoa_fix", Iccoa.fixStatus);
         o.put("iccoa_fix_msg", Iccoa.fixMsg);
-        /* 松手监视（logcat 流）是否在线：offline = 松手不会即时结束，
-           界面必须显眼提示，不能让用户靠「松手没反应」才发现 */
+        /* 松手监视（logcat 流）：三态 online/auth/offline。
+           auth = 已弹「允许USB调试」正在等用户点，点完立即恢复，不再是笼统「离线」。 */
         o.put("vrmon", VrKeyUpMonitor.isOnline());
+        o.put("vrmon_status", VrKeyUpMonitor.status());
+        o.put("native_ptt", nativePtt ? nativePttSource : JSONObject.NULL);
+        o.put("version", AppVersion.NAME);
+        o.put("version_code", AppVersion.CODE);
 
         /* AVAS（行人提示音）由车机系统负责，本 App 只做喊话，不做低速区间判断。
            这里只回报「喊话时是否处于抑制状态」，供界面显示，不参与任何音频处理。 */
@@ -651,6 +680,20 @@ public class TalkHost {
      * 页面每 4 秒 refresh()，从设置页返回后状态块自动更新为最新 enabled 值。
      * 不在开关切换时自动调它：自动翻转成 enabled 会让下次开启又撞上 Carlink。
      */
+    /** 打开 GitHub 下载页/Release 页：更新动作完全由用户手动完成 */
+    JSONObject openUrl(String url) {
+        try {
+            if (url == null || !url.startsWith("https://"))
+                return errObj("下载地址无效");
+            Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            app.startActivity(it);
+            return ok();
+        } catch (Exception t) {
+            return errObj("打不开下载页: " + msg(t));
+        }
+    }
+
     JSONObject openIccoaAppInfo() {
         try {
             Intent it = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

@@ -77,8 +77,13 @@ public final class LocalAdb {
     private static final Object CONN_LOCK = new Object();
     /** 认证失败后的全局退避：到点之前所有调用快速失败，等用户点完屏幕授权。 */
     private static volatile long authFailUntil;
+    /** 公钥已发出、正在等车机屏幕点「允许USB调试」。UI 据此区分「等待授权」和「离线」。 */
+    private static volatile boolean authPending;
 
     private LocalAdb() { }
+
+    /** 是否正有一条连接停在屏幕授权框（用户点允许后它会直接认证成功） */
+    public static boolean isAuthPending() { return authPending; }
 
     /* ---------------- 密钥管理 ---------------- */
 
@@ -117,11 +122,22 @@ public final class LocalAdb {
      * 未授权时车机屏幕会弹「允许USB调试」，用户点允许后本调用直接成功。
      */
     public static String run(Context ctx, String shellCmd) throws IOException {
+        return run0(ctx, shellCmd, true);
+    }
+
+    /** 高频轮询用的静默版（如每 2 秒查输入法状态），不把 dumpsys 全量输出刷进日志 */
+    public static String runQuiet(Context ctx, String shellCmd) throws IOException {
+        return run0(ctx, shellCmd, false);
+    }
+
+    private static String run0(Context ctx, String shellCmd, boolean log) throws IOException {
         StreamConn st = stream(ctx, shellCmd);
         try {
             String out = st.readAll();
-            Log.w(TAG, "adb shell(" + shellCmd + ") 完成: "
-                    + (out.length() > 200 ? out.substring(0, 200) + "…" : out));
+            if (log) {
+                Log.w(TAG, "adb shell(" + shellCmd + ") 完成: "
+                        + (out.length() > 200 ? out.substring(0, 200) + "…" : out));
+            }
             return out;
         } finally {
             st.close();
@@ -203,11 +219,14 @@ public final class LocalAdb {
             InputStream in = s.getInputStream();
             OutputStream out = s.getOutputStream();
             auth(kp, s, in, out);
+            authPending = false;
+            authFailUntil = 0;
             AdbConn c = new AdbConn(s, in, out);
             c.startReader();
             Log.w(TAG, "本机 adb 共享长连接已建立（" + host + "）");
             return c;
         } catch (IOException e) {
+            authPending = false;
             try { s.close(); } catch (IOException ignore) { }
             throw e;
         }
@@ -275,7 +294,11 @@ public final class LocalAdb {
         int[] m = recvHead(in);
         if (m[0] != CNXN && m[0] != AUTH) throw new IOException("握手异常 cmd=" + m[0]);
         boolean signed = false, pubSent = false;
-        long deadline = System.currentTimeMillis() + 30_000L;
+        /* 2026-12-07：原先 30 秒就关 socket 导致「用户点了允许，但连接已经被
+           我们关掉」——点完仍显示离线、60 秒退避期内松手照旧失效。
+           本 ROM 授权只对当前连接有效，所以这里保持同一条 socket 等 5 分钟，
+           用户什么时候点允许，这条连接什么时候立刻认证成功，不用重连/重弹框。 */
+        long deadline = System.currentTimeMillis() + 300_000L;
         while (true) {
             if (m[0] == CNXN) {              // 认证通过（或免认证）
                 if (m[3] > 0) readFully(in, m[3]);   // CNXN 自带 banner，读掉
@@ -290,12 +313,14 @@ public final class LocalAdb {
                 } else if (!pubSent) {
                     sendPubKey(out, kp);
                     pubSent = true;
-                    Log.w(TAG, "密钥未授权：已发公钥，等车机屏幕弹「允许USB调试」(最长30秒)…");
+                    authPending = true;
+                    Log.w(TAG, "密钥未授权：已发公钥，等车机屏幕弹「允许USB调试」(最长5分钟)…");
                 }
                 // pubSent 后仍收到 TOKEN = 用户还没点允许，继续等
             } else {                          // SIGNATURE/PUBKEY 类回应，统一发公钥
                 sendPubKey(out, kp);
                 pubSent = true;
+                authPending = true;
             }
             s.setSoTimeout(3000);
             try {
@@ -303,8 +328,8 @@ public final class LocalAdb {
             } catch (IOException te) {
                 if (System.currentTimeMillis() > deadline) {
                     if (pubSent) {
-                        // 授权框弹了但用户没点：全局退避，防止监视器重连/别的调用
-                        // 立刻再开一条连接又弹一次（弹窗风暴根因）
+                        // 5 分钟都没点：关掉这条 socket，全局退避 60 秒
+                        authPending = false;
                         authFailUntil = System.currentTimeMillis() + 60_000L;
                         throw new IOException("等车机屏幕授权超时：请点「允许USB调试」"
                                 + "（本 ROM「一律允许」不持久化，换新连接还要再点一次）");

@@ -81,6 +81,16 @@ public final class VrKeyUpMonitor {
     /** 监视流当前是否在线（松手能否即时结束） */
     public static boolean isOnline() { return online; }
 
+    /**
+     * 页面显示用的三态：online=在线；auth=已弹授权框正在等用户点「允许」；
+     * offline=连不上/退避中。旧版只有在线/离线，用户点了允许后仍被显示成
+     * 「离线」且误以为功能坏了（2026-12-07 车友反馈）。
+     */
+    public static String status() {
+        if (online) return "online";
+        return LocalAdb.isAuthPending() ? "auth" : "offline";
+    }
+
     private static void loop(Context app, int myGen) {
         long sleepMs = 300;
         while (true) {
@@ -110,6 +120,9 @@ public final class VrKeyUpMonitor {
                 Log.w(TAG, "logcat 流异常(" + sleepMs / 1000 + "s 后重连): " + e);
             } finally {
                 if (c != null) { c.close(); LIVE.remove(c); }
+                /* 流一结束就算离线（哪怕新流 300ms 后就建好）——不能让
+                   UI 继续显示「在线 · 松手即停」骗用户。 */
+                online = false;
             }
             synchronized (LOCK) { if (gen != myGen) return; }
             try { Thread.sleep(sleepMs); } catch (InterruptedException ie) { return; }

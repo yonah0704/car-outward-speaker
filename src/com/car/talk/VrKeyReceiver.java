@@ -49,6 +49,7 @@ public class VrKeyReceiver extends BroadcastReceiver {
             /* 松开监视正常时轮不到它；跑起来 = adb 流挂了，兜底收尾 */
             Log.w(TAG, "60 秒硬超时兜底收尾（松开监视未生效）");
             BallTalk.endCurrent();
+            TalkHost.setNativePtt(false, "vrkey");
             toast(APP, "喊话结束（已达上限）");
         }
     };
@@ -77,23 +78,25 @@ public class VrKeyReceiver extends BroadcastReceiver {
             Log.w(TAG, "再次长按 → 提前结束喊话");
             MAIN.removeCallbacks(TIMEOUT);
             BallTalk.endCurrent();
-            toast(APP, "喊话结束");
+            TalkHost.setNativePtt(false, "vrkey");
+            toastIfBackground("喊话结束");
             return;
         }
 
-        Log.w(TAG, "长按 → 开始喊话（按住说话 · 松手结束，60 秒上限兜底）");
-        /* 松手监视离线（车机重启后 adb 授权清空/流挂了）时必须预警，
-           否则用户只会在松手没反应后才发现——2026-12-05 实车教训 */
-        if (!VrKeyUpMonitor.isOnline()) {
-            toast(APP, "松手监视未就绪：松手不会即时结束，60 秒后自动收尾");
-        }
+        Log.w(TAG, "长按 → 开始喊话（按住说话 · 松手结束，60 秒上限兜底）"
+                + " 松手监视=" + VrKeyUpMonitor.status());
+        /* 2026-12-07 定稿：前台时不再弹文字 toast——页面左侧圆形喊话键会同步
+           变红/呼吸，用户不需要看提示。后台仍保留结束 toast（见 onKeyUp）。 */
+        TalkHost.setNativePtt(true, "vrkey");
         BallTalk.begin(APP, new BallTalk.Listener() {
             @Override public void onTalkState(boolean talkingNow, String msg) {
                 Log.w(TAG, "回调 talking=" + talkingNow + " msg=" + msg);
-                if (!talkingNow && msg != null && !msg.contains("已结束")) toast(APP, msg);
+                if (!talkingNow) {
+                    TalkHost.setNativePtt(false, "vrkey");
+                    if (msg != null && !msg.contains("已结束")) toast(APP, msg);
+                }
             }
         });
-        toast(APP, "按住说话 · 松手结束");
         MAIN.removeCallbacks(TIMEOUT);
         MAIN.postDelayed(TIMEOUT, SAFETY_MS);
     }
@@ -104,12 +107,20 @@ public class VrKeyReceiver extends BroadcastReceiver {
         Log.w(TAG, "松手 → 结束喊话");
         MAIN.removeCallbacks(TIMEOUT);
         BallTalk.endCurrent();
-        toast(APP, "松手 · 喊话结束");
+        TalkHost.setNativePtt(false, "vrkey");
+        /* App 前台时按钮已经从红变回原样，再弹「喊话结束」是重复信息；
+           后台看不到按钮，必须弹这一下，否则用户不知道已经停了。 */
+        toastIfBackground("喊话结束");
     }
 
     static void stopCurrent() {
         MAIN.removeCallbacks(TIMEOUT);
         BallTalk.endCurrent();
+        TalkHost.setNativePtt(false, "vrkey");
+    }
+
+    private static void toastIfBackground(String msg) {
+        if (!BoardActivity.isForeground()) toast(APP, msg);
     }
 
     private static void toast(Context ctx, String msg) {
