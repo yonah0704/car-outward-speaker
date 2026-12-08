@@ -1,5 +1,5 @@
 {
-  "version": "1.2.2",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.2/cartalk-v1.2.2.apk",
-  "notes": "v1.2.2：方向盘语音键默认关闭、开启时才申请USB授权；修复长按方向盘闪退；预设播放与说话波形恢复；演练/车外音频互斥；前台隐藏悬浮球；检查更新结果弹窗可立即更新并自动拉起安装；九格点一下即播；全界面字号统一三档。"
+  "version": "1.2.14",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.14/cartalk-v1.2.14.apk",
+  "notes": "v1.2.14：撤销按视口强制换字号/换布局（修复间隙大小不一、比例一会一变）；车外通道改为可探测可配置，新增通道面板；新增 BLE 按键诊断探针；离线自检 223 项全过。"
 }
