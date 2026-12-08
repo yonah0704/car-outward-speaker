@@ -131,9 +131,10 @@ final class BallTalk {
             l.onTalkState(false, "缺少麦克风权限");
             return null;
         }
-        /* 只有用户真的按住 PTT 才建 ADB logcat 监视流：进主界面/切开关都不碰 adb，
-           否则本 ROM 每次新连接都弹「允许USB调试」授权框。 */
-        VrKeyUpMonitor.start(c.getApplicationContext());
+        /* 只有用户真的按住 PTT 才起松手监视：进主界面/切开关都不碰系统连接。
+           2026-12-08 起优先 Binder 直连（HardKeyService 推 action=3），不依赖
+           ADB；Binder 不可用时才回退老的 adb logcat 流。 */
+        HardKeyBinderMonitor.start(c.getApplicationContext());
         BallTalk t = new BallTalk(c, l);
         CURRENT = t;
         t.silenceStopMs = silenceAutoMs;
@@ -283,13 +284,15 @@ final class BallTalk {
 
         while (!queue.offer(out)) queue.poll();
 
-        /* 无 ADB 模式兜底：说完了停顿够久就自己收尾。松手监视在线时不猜——
-           那时 action=3 会即时到达，静音判决反而会切断说话中途的停顿。 */
-        if (silenceStopMs > 0 && !VrKeyUpMonitor.isOnline()
+        /* 无 ADB 模式兜底：说完了停顿够久就自己收尾。任一松手监视在线时不猜——
+           Binder 直连 / ADB 流的 action=3 会即时到达，静音判决反而会切断说话停顿。
+           2026-12-08：必须两条都判断，只看 ADB 会在 Binder 在线时误启用静音收尾。 */
+        boolean keyUpOnline = HardKeyBinderMonitor.isReady() || VrKeyUpMonitor.isOnline();
+        if (silenceStopMs > 0 && !keyUpOnline
                 && nowTs - lastLoudAt > silenceStopMs
                 && nowTs - downMs > 1200 && !stopFlag) {
             Log.w(TAG, "静音 " + (nowTs - lastLoudAt) + "ms（阈值 " + thr + "）→ 自动收尾"
-                    + "（无 ADB 模式：拿不到松手事件）");
+                    + "（两条松手监视都不可用：拿不到松开事件）");
             autoStopped = true;
             end();
         }

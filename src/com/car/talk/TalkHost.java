@@ -507,10 +507,13 @@ public class TalkHost {
         /* 一键修复进度：running=进行中（可能等屏幕授权）、ok/fail=已完成 */
         o.put("iccoa_fix", Iccoa.fixStatus);
         o.put("iccoa_fix_msg", Iccoa.fixMsg);
-        /* 松手监视（logcat 流）：三态 online/auth/offline。
-           auth = 已弹「允许USB调试」正在等用户点，点完立即恢复，不再是笼统「离线」。 */
-        o.put("vrmon", VrKeyUpMonitor.isOnline());
-        o.put("vrmon_status", VrKeyUpMonitor.status());
+        /* 松手监视：Binder 直连优先（不碰 ADB），失败才回退 logcat 流。
+           四态 binder=直连在线（最优，重启/授权都不影响）；
+           online=ADB 流在线；auth=等用户点「允许USB调试」；offline=都不可用。 */
+        boolean binderReady = HardKeyBinderMonitor.isReady();
+        o.put("vrmon", binderReady || VrKeyUpMonitor.isOnline());
+        o.put("vrmon_status", binderReady ? "binder" : VrKeyUpMonitor.status());
+        o.put("vrmon_binder", binderReady);
         o.put("native_ptt", nativePtt ? nativePttSource : JSONObject.NULL);
         o.put("version", AppVersion.NAME);
         o.put("version_code", AppVersion.CODE);
@@ -1059,9 +1062,9 @@ public class TalkHost {
             boolean on = body.optBoolean("vrkey");
             e.putBoolean(VrKeyReceiver.PREF_KEY, on);
             if (!on) VrKeyReceiver.stopCurrent();  // 关掉时顺手收尾
-            /* 用户手动开启方向盘键时立即初始化松手监视：本 ROM 会弹一次
-               「允许USB调试」，点允许后状态直接变在线，不用先长按一次。 */
-            if (on) VrKeyUpMonitor.start(app); else VrKeyUpMonitor.stop();
+            /* 2026-12-08：开启方向盘键即 bind Binder 监视（不碰 ADB、不弹授权），
+               状态立刻显示「直连在线」；只有 Binder 不可用才回退老的 ADB 流。 */
+            if (on) HardKeyBinderMonitor.start(app); else HardKeyBinderMonitor.stop();
             /* ICCOA 不随开关自动翻转：那条修复路也走 adb，别再额外弹框。 */
         }
         if (body.has("theme")) e.putString("theme", body.optString("theme"));
@@ -1382,7 +1385,7 @@ public class TalkHost {
         if (!sp.getBoolean("vrkey_default_off_v2", false)) {
             sp.edit().putBoolean(VrKeyReceiver.PREF_KEY, false)
                     .putBoolean("vrkey_default_off_v2", true).apply();
-            VrKeyUpMonitor.stop();
+            HardKeyBinderMonitor.stop();
         }
         mode = sp.getString("mode", QNX);
         Log.w(TAG, "设置恢复 车外音量档位=" + WavUtil.volumeLevel

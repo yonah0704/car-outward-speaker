@@ -22,17 +22,18 @@ import android.widget.Toast;
  *   - 长按 500ms：发一次 vr://long_press → 这里开始喊话
  *   - 松开：action=3 只走车辆数据总线、不发广播
  *
- * 松开事件的拿到方式（2026-12-05 第二次实车定稿）：
- *   logcat 实测 InputService 每次状态变化都打一行
- *   `setData keyCode = 1005, action = 0/2/3`（0=按下 2=按住 3=松开）。
- *   VrKeyUpMonitor 常驻一条本车 adb logcat 流逐行解析，看到 action=3 且
- *   正在喊话 → 立即收尾，实现「按住说话 · 松手结束」。
+ * 松开事件的拿到方式（2026-12-08 第三次实车定稿，不再依赖 ADB）：
+ *   HardKeyBinderMonitor 直接 bind 车厂 HardKeyService，注册 ISceneKeyListener，
+ *   系统把每个硬键事件当 Binder 回调推来（keyCode=1005 / action=0/1/2/3），
+ *   看到 action=3 且正在喊话 → 立即收尾。重启免授权、无 60 秒空窗。
+ *   旧 VrKeyUpMonitor（adb logcat 流）只在 Binder 不可用时回退。
  *
  * 仍然不用 AIDL 订阅数据总线：2026-12-05 实测绑定
  * com.gwm.android.adapter.server 后松开按键直接触发系统保护、车机自动重启。
+ * HardKeyService 不同：exported=true 且无 permission，实测注册 4 码均不崩。
  *
- * 兜底：VrKeyUpMonitor 没跑起来时（adb 授权被拒/流挂了），喊话由
- * SAFETY_MS 硬超时收尾，最坏退化为松手后最多再收 60 秒；再长按也可提前结束。
+ * 兜底：两条监视都没跑起来时，喊话由「说完停顿 1.6 秒自动收尾」（见 begin 的
+ * silenceAutoMs）和 SAFETY_MS 硬超时收尾；再长按也可提前结束。
  *
  * 前提：ICCOA Carlink(com.beantechs.linkfusion) 必须禁用，
  * 否则它抢先接走长按去开 Carlink，还会断掉车机热点。
@@ -62,6 +63,16 @@ public class VrKeyReceiver extends BroadcastReceiver {
         /* 只认语音键的长按事件；短按不发广播，本来就不会到这里 */
         if (!"vr://long_press".equals(data)) return;
 
+        /* 起喊仍走系统广播 vr://long_press（短按不发广播，天然只有长按到这里）。
+           2026-12-08 曾试过「Binder 收到 action=2 直接起喊 + 忽略广播」以吞掉
+           Carlink，但实测 ISceneKeyListener 的返回值不是吞键语义，Carlink 照开，
+           反而多一套起喊逻辑。已回退：长按只由广播起喊，Binder 只负责收尾。
+           Carlink 由「一键停用」保证不抢长按（见 Iccoa / 系统应用信息页）。 */
+        startTalk(ctx);
+    }
+
+    /** 起喊入口：系统广播 vr://long_press 触发 */
+    private static void startTalk(Context ctx) {
         APP = ctx.getApplicationContext();
         SharedPreferences sp = ctx.getSharedPreferences("cartalk", Context.MODE_PRIVATE);
         if (!sp.getBoolean(PREF_KEY, false)) {
@@ -84,7 +95,8 @@ public class VrKeyReceiver extends BroadcastReceiver {
         }
 
         Log.w(TAG, "长按 → 开始喊话（按住说话 · 松手结束，60 秒上限兜底）"
-                + " 松手监视=" + VrKeyUpMonitor.status());
+                + " 松手监视=" + (HardKeyBinderMonitor.isReady()
+                        ? "binder(直连)" : VrKeyUpMonitor.status()));
         /* 2026-12-07 定稿：前台时不再弹文字 toast——页面左侧圆形喊话键会同步
            变红/呼吸，用户不需要看提示。后台仍保留结束 toast（见 onKeyUp）。 */
         TalkHost.setNativePtt(true, "vrkey");
@@ -104,7 +116,7 @@ public class VrKeyReceiver extends BroadcastReceiver {
         MAIN.postDelayed(TIMEOUT, SAFETY_MS);
     }
 
-    /** VrKeyUpMonitor 回调：看到 action=3（松开）且正在喊话 → 立即收尾 */
+    /** 松手回调（Binder 直连 / ADB logcat 两条监视共用，幂等）：action=3 松开且正在喊话 → 立即收尾 */
     static void onKeyUp() {
         if (BallTalk.CURRENT == null) return;
         Log.w(TAG, "松手 → 结束喊话");

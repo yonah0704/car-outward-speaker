@@ -952,7 +952,7 @@
           </div>
           <div class="vrpanel" id="vrPanel" style="display:none">
             <div class="vrrow"><span>操作方式</span>
-              <span class="vrtip">长按 0.5 秒起喊 · 按住说话 · 松手结束（无 ADB 时停顿 1.6 秒自动结束）</span>
+              <span class="vrtip">长按 0.5 秒起喊 · 按住说话 · 松手结束（不依赖 ADB，重启免授权）</span>
             </div>
             <div class="vrrow"><span>松手监视</span>
               <span class="vrtip" id="vrMonText" style="display:none">…</span>
@@ -987,7 +987,7 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.2.18</span>
+            <span class="v" id="verText">1.2.20</span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
@@ -1572,21 +1572,23 @@ function renderSettings(s) {
   $("#vrKeyToggle").classList.toggle("on", vrOn);
   $("#vrKeyToggle").setAttribute("aria-checked", vrOn);
   $("#vrPanel").style.display = vrOn ? "" : "none";
-  /* 松手监视状态：离线 = 松手不会即时结束（车机重启授权清空/流挂了）。
-     必须显眼提示——用户不能靠「松手没反应」才发现监视器挂了。 */
+  /* 松手监视状态：binder=车厂 Binder 直连（最优，重启免授权）；
+     online=ADB 流在线；auth=等 USB 授权；offline=都不可用（停顿兜底）。 */
   const mon = $("#vrMonText");
   if (mon) {
     mon.style.display = "";
-    if (S.vrmonStatus === "online") {
-      mon.textContent = "在线 · 松手即停";
+    if (S.vrmonStatus === "binder") {
+      mon.textContent = "直连在线 · 松手即停（无需 ADB，重启免授权）";
+      mon.style.color = "";
+    } else if (S.vrmonStatus === "online") {
+      mon.textContent = "在线 · 松手即停（ADB 流）";
       mon.style.color = "";
     } else if (S.vrmonStatus === "auth") {
       mon.textContent = "等待USB授权 · 车机屏幕点「允许USB调试」后立即恢复";
       mon.style.color = "var(--warn)";
     } else {
-      /* 2026-12-08：没有 USB 调试时不再只能等 60 秒——BallTalk 改成
-         「说完停顿 1.6 秒自动收尾」，所以离线也要说清楚它仍然可用。 */
-      mon.textContent = "无 ADB · 说完停顿 1.6 秒自动结束（不用每次开 USB 调试）";
+      /* 都不通也不再只能等 60 秒——BallTalk 有「说完停顿 1.6 秒」兜底。 */
+      mon.textContent = "无直连 · 说完停顿 1.6 秒自动结束（不用每次开 USB 调试）";
       mon.style.color = "var(--warn)";
     }
   }

@@ -20,6 +20,7 @@ const padKeys = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeys.java")
 const padCatch = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8");
 const board = fs.readFileSync(path.join(ROOT, "src/com/car/talk/BoardActivity.java"), "utf8");
 const manifest = fs.readFileSync(path.join(ROOT, "AndroidManifest.xml"), "utf8");
+const binderMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/HardKeyBinderMonitor.java"), "utf8");
 
 let pass = 0, fail = 0;
 const check = (ok, name, detail) => {
@@ -376,9 +377,8 @@ check(/public static StreamConn stream\(/.test(fs.readFileSync(
 check(/static void onKeyUp\(\)/.test(vrKey)
       && /SAFETY_MS = 60000/.test(vrKey)
       && /按住说话 · 松手结束/.test(html)
-      && /VrKeyUpMonitor\.stop\(\)/.test(host)
-      && !/VrKeyUpMonitor\.start\(this\)/.test(board)
-      && /VrKeyUpMonitor\.start\(c\.getApplicationContext\(\)\)/.test(
+      && !/HardKeyBinderMonitor\.start\(this\)/.test(board)
+      && /HardKeyBinderMonitor\.start\(c\.getApplicationContext\(\)\)/.test(
           fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8")),
       "松手 → onKeyUp 立即收尾；60 秒硬超时兜底；监视器改为按 PTT 懒启动");
 check(/static boolean isLive\(\)/.test(fs.readFileSync(
@@ -393,8 +393,9 @@ check(/silenceStopMs/.test(ball)
       && /autoStopped/.test(ball)
       && /static synchronized BallTalk begin\(Context c, Listener l, int silenceAutoMs\)/.test(ball),
       "无 ADB 兜底：连续静音够久自动收尾，但只在松手监视离线时生效（在线时不猜，避免切断说话中途停顿）");
-check(/VrKeyUpMonitor\.isOnline\(\)/ .test(ball) && /!VrKeyUpMonitor\.isOnline\(\)/.test(ball),
-      "静音判决必须显式判断 !isOnline()：在线走 action=3 即时收尾");
+check(/HardKeyBinderMonitor\.isReady\(\) \|\| VrKeyUpMonitor\.isOnline\(\)/.test(ball)
+      && /!keyUpOnline/.test(ball),
+      "静音判决必须显式判断两条监视都不在线：任一在线走 action=3 即时收尾");
 check(/BallTalk\.begin\(APP, new BallTalk\.Listener/.test(vrKey)
       && /\}, 1600\);/.test(vrKey),
       "方向盘喊话传入 1600ms 静音阈值：拿不到松手事件时说到停 1.6 秒自动结束（不再干等 60 秒）");
@@ -402,8 +403,9 @@ check(/private static boolean adbEnabled\(/.test(upMon)
       && /Settings\.Global\.ADB_ENABLED/.test(upMon)
       && /if \(!adbEnabled\(ctx\)\)/.test(upMon),
       "USB 调试关闭时监视器不连 adbd——避免每次喊话都弹「允许USB调试」，松开交给静音兜底");
-check(/无 ADB · 说完停顿 1\.6 秒自动结束/.test(html),
-      "界面如实告诉用户：没有 USB 调试也能用，停顿 1.6 秒自动结束");
+check(/不依赖 ADB，重启免授权/.test(html)
+      && /直连在线 · 松手即停（无需 ADB，重启免授权）/.test(html),
+      "界面如实告诉用户：Binder 直连免 ADB、重启免授权，离线时停顿兜底仍可用");
 
 /* ---- 2026-12-08 重启后 adb 被 ROM 关掉：一次性授权后 App 自己开回来 ---- */
 const adbGuard = fs.readFileSync(path.join(ROOT, "src/com/car/talk/AdbGuard.java"), "utf8");
@@ -673,11 +675,11 @@ check(/update:check/.test(board) && /UpdateChecker\.check\(getApplicationContext
       "新增 --es test update:check 自检口；GitHub 请求失败重试一次并给明确错误，不再笼统「网络不可用」");
 
 /* ---- 2026-12-07 严重 bug：进界面弹 USB 授权框 ---- */
-check(!/VrKeyUpMonitor\.start/.test(board)
-      && /if \(on\) VrKeyUpMonitor\.start\(app\); else VrKeyUpMonitor\.stop\(\)/.test(host)
+check(!/HardKeyBinderMonitor\.start/.test(board)
+      && /if \(on\) HardKeyBinderMonitor\.start\(app\); else HardKeyBinderMonitor\.stop\(\)/.test(host)
       && /vrkey_default_off_v2/.test(host)
       && /if \(online \|\| LocalAdb\.isAuthPending\(\)\)/.test(upMon),
-      "方向盘键首次默认关闭；用户手动开启时才初始化松手监视并弹一次授权，已在线/等授权时不重复建连接");
+      "方向盘键首次默认关闭；开启时才 bind Binder 松手监视（不弹授权），已在线/等授权时不重复建连接");
 check(/o\.put\("ok", true\)/.test(updater)
       && /o\.put\("ok", false\)/.test(updater),
       "UpdateChecker 返回体带 ok 字段，桥接层不再把成功检查误判成「网络不可用」");
@@ -761,6 +763,41 @@ check(/id="chSheet"/.test(html)
       && /runChannelProbe/.test(html)
       && /chDiagText/.test(html),
       "车外通道面板：显示屏幕/视口/DPR/UA，可一键探测并把可用地址保存为当前通道");
+
+/* ---- 2026-12-08 Binder 直连松手：彻底摆脱 ADB（重启/授权/60秒死结） ---- */
+check(/com\.gwm\.app\.systemservices/.test(binderMon)
+      && /com\.gwm\.app\.hardkey\.server\.HardKeyService/.test(binderMon)
+      && /com\.gwm\.app\.hardkey\.IHardKeyService/.test(binderMon)
+      && /REG_CODE = 6/.test(binderMon),
+      "Binder 直连绑车厂 HardKeyService：exported=true 无 permission，code=6 是实测唯一回调入口");
+check(/keyCode == 1005 && action == 3/.test(binderMon)
+      && /VrKeyReceiver\.onKeyUp\(\)/.test(binderMon)
+      && /reply\.writeInt\(0\)/.test(binderMon)
+      && /ISceneKeyListener/.test(binderMon),
+      "解析 Parcel 的 [1,action,keyCode,0,repeat]：语音键 action=3 收尾，一律放行不吞键（ISceneKeyListener 返回值非吞键语义）");
+check(!/swallow/.test(binderMon)
+      && !/VrKeyReceiver\.startTalk/.test(binderMon)
+      && !/pressFired/.test(binderMon),
+      "不吞键、不接管起喊：实测写 1 挡不住 Carlink，回退为广播起喊 + Binder 只收尾");
+check(!/忽略 PUI_EVENT 广播/.test(vrKey)
+      && !/Binder 直连接管语音键/.test(vrKey)
+      && /private static void startTalk\(Context ctx\)/.test(vrKey),
+      "起喊仍走系统广播 vr://long_press（短按不发广播天然隔离），Carlink 由一键停用保证不抢长按");
+check(/MAIN\.post/.test(binderMon)
+      && /myGen != gen/.test(binderMon)
+      && /READY_TIMEOUT_MS = 1500/.test(binderMon)
+      && /fallbackToAdb/.test(binderMon),
+      "回调转主线程 + 代次号丢弃旧连接 + 1.5s 未就绪回退 ADB（老车机兼容）");
+check(/HardKeyBinderMonitor\.isReady\(\) \|\| VrKeyUpMonitor\.isOnline\(\)/.test(ball)
+      && /keyUpOnline/.test(ball),
+      "静音兜底必须判两条监视：只看 ADB 会在 Binder 在线时误启用静音自动收尾，切断说话停顿");
+check(/vrmon_status.*binder|"binder"/.test(host)
+      && /o\.put\("vrmon_binder", binderReady\)/.test(host)
+      && /HardKeyBinderMonitor\.isReady\(\)/.test(host),
+      "state 回报 binder 四态（binder/online/auth/offline），页面显示「直连在线·无需 ADB」");
+check(!/HardKeyBinderMonitor\.start/.test(board)
+      && /if \(on\) HardKeyBinderMonitor\.start\(app\); else HardKeyBinderMonitor\.stop\(\)/.test(host),
+      "切入点不碰 App 启动：只在开启方向盘键/按住 PTT 时 bind，避免冷启动弹窗或占连接");
 
 console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
 process.exit(fail ? 1 : 0);
