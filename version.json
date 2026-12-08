@@ -1,5 +1,5 @@
 {
-  "version": "1.2.20",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.20/cartalk-v1.2.20.apk",
-  "notes": "v1.2.20：方向盘语音键松手改为 Binder 直连车厂 HardKeyService，根治车机重启关 USB 调试 / 授权弹窗 / 等 60 秒三问题；实车验证按住 7.2s 松手即停、全程零 ADB。若长按同时唤起车手互联，请先在系统应用信息页一键停用 ICCOA Carlink。离线自检 243 项全过。"
+  "version": "1.2.21",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.21/cartalk-v1.2.21.apk",
+  "notes": "v1.2.21：修复在线更新勾选安装权限后不续装（透明桥接 Activity 自动续拉），装完自动清理残余 APK（广播+冷启动双保险，未安装不删）；不碰音效库。v1.2.20 资产是修复前旧构建，请直接用本版。离线自检 249 项全过。"
 }
