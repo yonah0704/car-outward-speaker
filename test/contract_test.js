@@ -605,6 +605,8 @@ check(/id="updateSheet"/.test(html)
 
 /* ---- 2026-12-08 更新装不上：两处系统限制 + 一处权限，全部实车定位 ---- */
 const apkProv = fs.readFileSync(path.join(ROOT, "src/com/car/talk/ApkProvider.java"), "utf8");
+const installRecv = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateInstallReceiver.java"), "utf8");
+const permBridge = fs.readFileSync(path.join(ROOT, "src/com/car/talk/InstallPermissionBridge.java"), "utf8");
 check(/extends ContentProvider/.test(apkProv)
       && /openFile/.test(apkProv)
       && /contains\("\.\."\)/.test(apkProv)
@@ -616,10 +618,21 @@ check(!/r\.setDestinationInExternalPublicDir/.test(updDownloader)
       "下载目标不再走外部公共 Download 目录：本 ROM 的 StorageManager 卷是 /storage/emulated 没有 /0 层，公共目录会被 DownloadProvider 判 Path appears to be invalid");
 check(/android:name="\.UpdateInstallReceiver"[\s\S]{0,80}?android:exported="true"/.test(manifestSrc),
       "UpdateInstallReceiver 必须 exported=true：DOWNLOAD_COMPLETE 由独立 uid 的系统下载器发出，false 会在投递阶段被丢掉");
-check(/冷启动发现已完成未安装/.test(board),
-      "冷启动兜底：即使 ROM 拦跨应用广播，打开 App 也能补拉安装器");
+check(/发现已完成未安装/.test(board)
+      && /private void catchupInstall\(\)/.test(board)
+      && /catchupInstall\(\);/.test(board),
+      "冷启动 + onResume 都兜底补拉安装器：即使 ROM 拦广播、用户从授权页返回桌面，回到 App 也能续装");
 check(/STALL_MS/.test(updDownloader) && /下载中断/.test(updDownloader),
       "下载看门狗：线程已死或长时间无进展就报失败，不再让界面永远停在「下载中」");
+check(/extends Activity/.test(permBridge)
+      && /startActivityForResult\(s, REQ_INSTALL_PERM\)/.test(permBridge)
+      && /onActivityResult/.test(permBridge)
+      && /UpdateInstallReceiver\.launch/.test(permBridge)
+      && /Theme\.Translucent\.NoTitleBar/.test(manifestSrc),
+      "授权桥：透明 Activity 用 startActivityForResult 拉授权页，勾选返回 onActivityResult 续拉安装器（修「勾了授权没下文」）");
+check(/new Intent\(ctx, InstallPermissionBridge\.class\)/.test(installRecv)
+      && !/ACTION_MANAGE_UNKNOWN_APP_SOURCES/.test(installRecv),
+      "无安装权限时不再直接弹设置页就 return，改走授权桥（设置页由桥用 forResult 拉起）");
 
 /* ---- 2026-12-07 蓝牙快捷键：主界面合并为单入口 + 二级菜单 ---- */
 check(/id="padEntry"/.test(html)
@@ -798,6 +811,25 @@ check(/vrmon_status.*binder|"binder"/.test(host)
 check(!/HardKeyBinderMonitor\.start/.test(board)
       && /if \(on\) HardKeyBinderMonitor\.start\(app\); else HardKeyBinderMonitor\.stop\(\)/.test(host),
       "切入点不碰 App 启动：只在开启方向盘键/按住 PTT 时 bind，避免冷启动弹窗或占连接");
+
+/* ---- 2026-12-08 安装完清理残余 APK（用户要求别留垃圾）---- */
+const cleanupSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateCleanup.java"), "utf8");
+check(/ACTION_MY_PACKAGE_REPLACED/.test(cleanupSrc)
+      && /cleanup\(ctx\.getApplicationContext\(\), true\)/.test(cleanupSrc)
+      && /\.apk.*\.part|\.part.*\.apk/.test(cleanupSrc),
+      "安装完成广播即时清理残余 APK/.part");
+check(/cmp < 0/.test(cleanupSrc)
+      && /尚未安装，保留安装包/.test(cleanupSrc)
+      && /compareVersion\(AppVersion\.NAME, downloaded\)/.test(cleanupSrc)
+      && /绝不动 installed_ver|不动 installed_ver/.test(cleanupSrc),
+      "冷启动清理用版本比较守门：未安装不删包；保留 installed_ver 防重复弹安装器");
+check(/android:name="\.UpdateCleanup"/.test(manifest)
+      && /android.intent.action.MY_PACKAGE_REPLACED/.test(manifest)
+      && /exported="false"/.test(manifest.slice(manifest.indexOf("UpdateCleanup") - 120,
+                                                  manifest.indexOf("UpdateCleanup") + 120)),
+      "manifest 注册 UpdateCleanup 接收 MY_PACKAGE_REPLACED，不对外 exported");
+check(/UpdateCleanup\.cleanup\(getApplicationContext\(\), false\)/.test(board),
+      "冷启动/onResume 兜底补清（ROM 拦广播时也能清）");
 
 console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
 process.exit(fail ? 1 : 0);

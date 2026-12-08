@@ -144,21 +144,7 @@ public class BoardActivity extends Activity {
 
         /* 冷启动兜底：下载已完成、但没收到 DOWNLOAD_COMPLETE（部分 ROM 会拦跨应用广播）。
            只在本版本还没自动装过时补一次，避免每次开 App 都弹安装器。 */
-        new Thread(new Runnable() {
-            @Override public void run() {
-                try {
-                    org.json.JSONObject st = UpdateDownloader.status(getApplicationContext());
-                    if (!"completed".equals(st.optString("status"))) return;
-                    android.content.SharedPreferences sp = getApplicationContext()
-                            .getSharedPreferences(UpdateDownloader.SP, MODE_PRIVATE);
-                    String v = sp.getString(UpdateInstallReceiver.K_VER, "");
-                    if (!v.isEmpty()
-                            && v.equals(sp.getString(UpdateInstallReceiver.K_DONE, ""))) return;
-                    Log.w("CarTalkUpdate", "冷启动发现已完成未安装，补拉安装器 " + v);
-                    UpdateInstallReceiver.launch(getApplicationContext());
-                } catch (Throwable ignore) { }
-            }
-        }, "update-catchup").start();
+        catchupInstall();
 
         /* 更新链路自检：am start -n com.car.talk/.BoardActivity --es test update:download
            走和界面按钮完全相同的路径（check → enqueue），用于车上排查下载/安装。
@@ -686,14 +672,47 @@ public class BoardActivity extends Activity {
     }
 
     /**
+     * 下载已完成但安装器没拉起来时的兜底：冷启动 + 每次从后台/设置页回到前台都补一次。
+     *
+     * 2026-12-08 实车 bug：从 1.2.19 在线更新到 1.2.20，下载完成弹「安装未知应用」
+     * 授权页，用户勾选后返回就没有下文了——launch() 在无权限时 return false，
+     * 授权完成后没有任何东西重新触发安装，只能靠用户再点一次通知（而通知可能已被清掉）。
+     * 这里在 onResume 补拉：用户从授权页返回 App 时权限已授予，自动续上安装器。
+     * launch() 自身用 K_DONE 幂等，成功拉起后写 installed_ver，不会重复弹。
+     */
+    private void catchupInstall() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    /* 残余安装包清理（广播被 ROM 拦时的兜底）：内部会核版本，
+                       「下载了但还没装」绝不会删 —— 当前版本 < 下载版本就保留。 */
+                    UpdateCleanup.cleanup(getApplicationContext(), false);
+
+                    org.json.JSONObject st = UpdateDownloader.status(getApplicationContext());
+                    if (!"completed".equals(st.optString("status"))) return;
+                    android.content.SharedPreferences sp = getApplicationContext()
+                            .getSharedPreferences(UpdateDownloader.SP, MODE_PRIVATE);
+                    String v = sp.getString(UpdateInstallReceiver.K_VER, "");
+                    if (v.isEmpty()
+                            || v.equals(sp.getString(UpdateInstallReceiver.K_DONE, ""))) return;
+                    Log.w("CarTalkUpdate", "发现已完成未安装，补拉安装器 " + v);
+                    UpdateInstallReceiver.launch(getApplicationContext());
+                } catch (Throwable ignore) { }
+            }
+        }, "update-catchup").start();
+    }
+
+    /**
      * 从系统「悬浮窗授权」页返回时补一次起球。
      * 用户在设置页把开关打开后直接按返回，不需要再回 App 里把悬浮球开关重拨一遍。
+     * 同时兜底在线更新：从「安装未知应用」授权页返回时自动续拉安装器。
      */
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
         FloatBallService.setBallVisible(false);
         if (host != null) host.onHostResume();
+        catchupInstall();
     }
 
     @Override protected void onPause() {

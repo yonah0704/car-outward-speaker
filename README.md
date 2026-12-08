@@ -9,8 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
-[![Tests](https://img.shields.io/badge/tests-243%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.2.20-blue)](#手动检查更新)
+[![Tests](https://img.shields.io/badge/tests-249%20passing-brightgreen)](#测试)
+[![Version](https://img.shields.io/badge/version-v1.2.21-blue)](#手动检查更新)
 
 </div>
 
@@ -113,7 +113,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.2.20.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.21.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -170,7 +170,7 @@ adb install -r out/cartalk.apk
 ├── AndroidManifest.xml      # minSdk21/targetSdk28，声明权限
 ├── build.sh                 # aapt2 + javac + d8 + apksigner 全链路构建
 ├── test.sh                  # 离线自检入口（无需车机）
-├── src/com/car/talk/        # 36 个 Java 类（UI/音频/通道/外设/工具/更新检查）
+├── src/com/car/talk/        # 38 个 Java 类（UI/音频/通道/外设/工具/更新检查）
 ├── assets/ui/               # WebView 页面 + JS 桥 + 上传页
 ├── res/                     # 应用图标与资源
 ├── lib/                     # 依赖库
@@ -178,6 +178,11 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### v1.2.21
+- **修复在线更新「勾了授权没下文」**：下载完无安装未知应用权限时，改为拉透明桥接 Activity，用 `startActivityForResult` 打开授权页；用户勾选返回后立即续拉安装器，不再依赖回 App 或点通知。实车验证全程通。
+- **装完自动清理残余安装包**：安装成功广播（`MY_PACKAGE_REPLACED`）即时删除 `files/update/` 下的 APK/.part，冷启动再做版本比较兜底（未安装的不删）；不碰音效库和设置。
+- 注意：v1.2.20 的 Release 资产是「授权桥修复前」构建，从 GitHub 在线更新到 1.2.20 仍会卡授权；请直接使用本版。
 
 ### v1.2.20
 - **方向盘语音键松手改为 Binder 直连**：不再依赖 adb logcat 抓 `InputService` 的 `action=3`，彻底根治「车机重启关 USB 调试 / 授权弹窗 / 拿不到等 60 秒」。绑定车厂 `HardKeyService`（exported=true 无权限），注册 `ISceneKeyListener`（code=6），回调收到语音键 `action=3` 立即收尾；Binder 不可用时回退旧 ADB 监视，代次号防旧连接迟到回调。

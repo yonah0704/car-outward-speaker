@@ -69,15 +69,19 @@ public class UpdateInstallReceiver extends BroadcastReceiver {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !ctx.getPackageManager().canRequestPackageInstalls()) {
-            Log.w(TAG, "未授予安装未知应用权限，打开设置页让用户授权");
-            Toast.makeText(ctx, "请先允许车外喊话安装未知应用，再点下载通知安装", Toast.LENGTH_LONG).show();
+            /* 2026-12-08 实车 bug：原来这里直接弹设置页就 return，用户勾选返回后
+               没有任何东西重新触发安装（设置页是 NEW_TASK 从后台起的，返回多半
+               直接回桌面，onResume 都不一定走）→「勾了授权就没下文」。
+               改为拉透明桥接 Activity：它用 startActivityForResult 拉授权页，
+               用户勾完返回 onActivityResult 里权限已给，立即续拉安装器。 */
+            Log.w(TAG, "未授予安装未知应用权限 → 走授权桥（勾完自动续装）");
+            Toast.makeText(ctx, "请在弹出的页面允许车外喊话安装应用，勾选后会自动继续安装", Toast.LENGTH_LONG).show();
             try {
-                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + ctx.getPackageName()));
-                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(s);
+                Intent bridge = new Intent(ctx, InstallPermissionBridge.class);
+                bridge.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(bridge);
             } catch (Throwable t) {
-                Log.w(TAG, "打不开安装权限设置页: " + t);
+                Log.w(TAG, "打不开授权桥: " + t);
             }
             return false;
         }

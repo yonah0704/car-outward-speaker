@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.car.talk"
-    android:versionCode="32"
-    android:versionName="1.2.20">
+    android:versionCode="33"
+    android:versionName="1.2.21">
 
     <!-- 车机 Android 9 对 targetSdk<4 的 app 强制小窗兼容模式（窗口只有 810×320），
          导致 WebView 显示不全。明确声明 targetSdk 28 恢复正常全屏。 -->
@@ -74,6 +74,13 @@
             android:exported="true"
             android:screenOrientation="landscape" />
 
+        <!-- 安装未知应用授权续接桥：透明无 UI，startActivityForResult 拉授权页，
+             用户勾选返回时 onActivityResult 续拉系统安装器（否则授权后没下文）。 -->
+        <activity
+            android:name=".InstallPermissionBridge"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- 系统级悬浮球：App 退到后台/桌面后仍然显示 -->
         <service
             android:name=".FloatBallService"
@@ -107,6 +114,16 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 安装成功后清理下载目录的残余 APK（装完不留垃圾）。
+             MY_PACKAGE_REPLACED 只发给被替换的本包，静态注册即可，无需 exported。 -->
+        <receiver
+            android:name=".UpdateCleanup"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
