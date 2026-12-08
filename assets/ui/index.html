@@ -829,49 +829,10 @@
     .card-sys .sysrow .v{display:none}
     .card-sys #chText{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:var(--fs-s);}
   }
-  /* ==================================================================
-     JS 实测视口兜底（2026-12-07 坦克500 适配）
-     上面的断点全是按「坦克400 2736×980」量出来的，换分辨率后可能：
-       - 视口比例落在两个断点之间，套到最窄的三列，右栏被挤到文字重叠
-       - 车机把 App 塞进小窗/分屏，实际可用宽度远小于屏幕
-       - 竖一点的比例下 vh 字号被放大，卡片内容顶出去
-     所以由 JS 量 innerWidth/innerHeight，打 data-layout：
-       narrow = 极窄/近似竖屏 → 单列纵向排列 + 整页滚动（保证能读能点）
-       tight  = 偏窄横屏 → 只用两列，右侧控制栈放宽
-     其余情况保留原有断点（已实车验证，不重复造轮子）。
-     ================================================================== */
-  body[data-layout="narrow"]{display:block;overflow-y:auto;overflow-x:hidden}
-  body[data-layout="narrow"] .app{display:block;width:100%;height:auto;min-height:100%;
-        max-width:none;max-height:none;padding:14px;overflow:visible}
-  body[data-layout="narrow"] .main{display:flex;flex-direction:column;gap:12px;overflow:visible}
-  body[data-layout="narrow"] .rowA,
-  body[data-layout="narrow"] .rowB{display:flex;flex-direction:column;gap:12px;min-height:0}
-  body[data-layout="narrow"] .control-stack,
-  body[data-layout="narrow"] .rowB{overflow:visible}
-  body[data-layout="narrow"] .card-play .bigbtn{width:104px;height:104px}
-  body[data-layout="narrow"] .card-lib .grid-tiles{flex:none;height:auto;
-        grid-auto-rows:minmax(72px,1fr);gap:8px}
-  body[data-layout="narrow"] .card-lib .preview{flex:none;height:110px;margin-top:8px}
-  body[data-layout="narrow"] .card-pad,
-  body[data-layout="narrow"] .card-sys,
-  body[data-layout="narrow"] .control-stack{height:auto}
-  body[data-layout="narrow"] .sheet-box{width:94vw;max-height:92vh}
-
-  /* 偏窄横屏：保留「上行：喊话 + 音效库 / 下行：快捷键 + 控制」两行结构，
-     只把右列从 300px 放宽，避免三列把右侧控制卡压到文字重叠 */
-  body[data-layout="tight"] .main{grid-template-columns:minmax(0,1fr);
-        grid-template-rows:minmax(0,1.12fr) minmax(0,.88fr);gap:12px}
-  body[data-layout="tight"] .rowA,
-  body[data-layout="tight"] .rowB{display:grid;min-height:0}
-  body[data-layout="tight"] .rowA{grid-template-columns:minmax(260px,.72fr) minmax(0,1.6fr)}
-  body[data-layout="tight"] .rowB{grid-template-columns:minmax(0,1.6fr) minmax(300px,.9fr)}
-  body[data-layout="tight"] .card-play,
-  body[data-layout="tight"] .card-pad,
-  body[data-layout="tight"] .card-lib,
-  body[data-layout="tight"] .control-stack{grid-area:auto}
-  body[data-layout="tight"] .control-stack{overflow-y:auto}
-  body[data-layout="tight"] .card-sys .sysrow .v{display:flex}
-  body[data-layout="tight"] .head span{display:none}
+  /* 2026-12-07 回退：曾按 innerWidth 打 data-layout(narrow/tight) 强制换布局，
+     结果在非 400 比例下把三列重排成两列、且外层 gap(12px) 与内部 gap(8px) 不一致，
+     看着就是「间隙大小不一」「比例一会一变」。布局一律交回下面的 aspect-ratio
+     断点（已实车验证），JS 只负责读数给「车外通道」面板看，不再改布局。 */
 
   /* ---------- 车外通道 / 适配面板 ---------- */
   /* .act 原来只在 .sysrow 内生效，弹层里会退化成浏览器默认白按钮，这里补齐 */
@@ -1026,7 +987,7 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.2.3</span>
+            <span class="v" id="verText">1.2.14</span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
@@ -1164,43 +1125,33 @@ const post = (url, body) => fetch(url, {
   headers: body instanceof Uint8Array ? {} : { "Content-Type": "application/json" },
   body: body instanceof Uint8Array ? body : JSON.stringify(body || {})
 }).then(r => r.json());
-/* ---------- 视口自适应（换车型 / 分屏 / 小窗都靠它） ----------
-   断点原来是按坦克400 2736×980 量的；坦克500 实测分辨率不同，若继续靠
-   vh 字号 + aspect-ratio 断点，会套到最窄的三列、右栏文字互相压住。
-   这里统一按「实测视口短边」算三档字号（px，范围夹死），并按宽度选布局：
-     narrow : 极窄或接近竖屏 → 单列纵向滚动
-     tight  : 偏窄横屏（<1500）→ 两行两列、右侧控制栏放宽
-     其它   : 沿用原有断点（已实车验证的超宽/16:9 布局） */
-function applyAdaptiveLayout() {
-  const w = Math.max(240, window.innerWidth || 0);
-  const h = Math.max(200, window.innerHeight || 0);
-  const u = Math.min(w, h);
-  const clamp = (v, lo, hi) => Math.round(Math.min(Math.max(v, lo), hi));
-  const fsS = clamp(u * 0.022, 12, 26);
-  const fsM = clamp(u * 0.028, 14, 33);
-  const fsL = clamp(u * 0.036, 17, 42);
-  const el = document.documentElement;
-  el.style.setProperty("--fs-s", fsS + "px");
-  el.style.setProperty("--fs-m", fsM + "px");
-  el.style.setProperty("--fs-l", fsL + "px");
-  el.style.setProperty("--vp-w", w + "px");
-  el.style.setProperty("--vp-h", h + "px");
-  let mode = "";
-  if (w < 1100 || w / h < 1.2) mode = "narrow";
-  else if (w < 1500) mode = "tight";
-  if (mode) document.body.setAttribute("data-layout", mode);
-  else document.body.removeAttribute("data-layout");
-  S.vp = { w: w, h: h, dpr: window.devicePixelRatio || 1, screenW: screen.width || 0,
-           screenH: screen.height || 0, mode: mode || (w / h >= 2 ? "ultra" : "std"),
-           ua: navigator.userAgent };
+/* ---------- 视口读数（只上报，不改布局） ----------
+   2026-12-07：这里原来会按 innerWidth 覆盖 --fs-* 并给 body 打 data-layout
+   强制换布局，效果是 App 在窗口尺寸抖动（状态栏/悬浮球/分屏）时反复重排，
+   看起来「比例一会一变」、间隙还对不齐。现在只做一件事：把实测视口记进
+   S.vp 给「车外通道」面板显示，布局全部交给 CSS 的 aspect-ratio 断点。 */
+function measureViewport() {
+  const w = Math.round(window.innerWidth || 0);
+  const h = Math.round(window.innerHeight || 0);
+  const r = h ? w / h : 0;
+  let mode = "std";
+  if (r >= 2) mode = "ultra";
+  else if (r >= 8 / 5) mode = "wide";
+  else if (r >= 1599 / 1000) mode = "normal";
+  else if (r >= 1) mode = "two-col";
+  else mode = "single-col";
+  S.vp = { w: w, h: h, dpr: window.devicePixelRatio || 1,
+           screenW: screen.width || 0, screenH: screen.height || 0,
+           mode: mode, ua: navigator.userAgent };
 }
-window.applyAdaptiveLayout = applyAdaptiveLayout;
-applyAdaptiveLayout();
+window.measureViewport = measureViewport;
+measureViewport();
 let vpTimer = 0;
-const relayout = () => { clearTimeout(vpTimer); vpTimer = setTimeout(applyAdaptiveLayout, 120); };
-window.addEventListener("resize", relayout);
-window.addEventListener("orientationchange", relayout);
-
+window.addEventListener("resize", () => {
+  clearTimeout(vpTimer);
+  vpTimer = setTimeout(measureViewport, 200);
+});
+window.addEventListener("orientationchange", measureViewport);
 
 /* 出声：网页版走 /api/wav（加时间戳防缓存）；APK 版由桥接层给 blob: URL */
 function playWav(url) {

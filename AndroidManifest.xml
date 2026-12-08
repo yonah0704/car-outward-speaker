@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.car.talk"
-    android:versionCode="15"
-    android:versionName="1.2.3">
+    android:versionCode="26"
+    android:versionName="1.2.14">
 
     <!-- 车机 Android 9 对 targetSdk<4 的 app 强制小窗兼容模式（窗口只有 810×320），
          导致 WebView 显示不全。明确声明 targetSdk 28 恢复正常全屏。 -->
@@ -14,6 +14,12 @@
          recording”，页面表现为“麦克风不可用”。属普通权限，安装即授予。 -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- BLE HID 直读（2026-12-07）：车机 Android 9 没有 HOGP 主机，
+         这颗 LE 蓝牙按键只能由 App 自己当 GATT 客户端订阅 0x1812 报告。
+         targetSdk 28 下这两个是安装即授予的普通权限，不会弹框。 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <!-- 「从 U 盘导入 WAV」要遍历 /storage 下的挂载卷；targetSdk 28 必须显式声明并运行时申请 -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />

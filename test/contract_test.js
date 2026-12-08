@@ -528,10 +528,13 @@ check(/window\.onNativePtt/.test(html)
 /* ---- 2026-12-07 版本号 + GitHub 手动检查更新 ---- */
 const appVer = fs.readFileSync(path.join(ROOT, "src/com/car/talk/AppVersion.java"), "utf8");
 const updater = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateChecker.java"), "utf8");
-check(/android:versionName="1\.2\.3"/.test(manifestSrc)
-      && /NAME = "1\.2\.3"/.test(appVer)
+/* 不再写死版本号：从 manifest 读出，三处（manifest / AppVersion / 界面文本）必须一致，
+   避免每次升版都要改测试 */
+const manVer = (manifestSrc.match(/android:versionName="([^"]+)"/) || [])[1] || "";
+const javaVer = (appVer.match(/NAME = "([^"]+)"/) || [])[1] || "";
+const uiVer = (html.match(/id="verText">([^<]*)</) || [])[1] || "";
+check(manVer && manVer === javaVer && manVer === uiVer
       && /cartalk-v\$\{VERSION\}\.apk/.test(fs.readFileSync(path.join(ROOT, "build.sh"), "utf8"))
-      && /id="verText"/.test(html)
       && /o\.put\("version", AppVersion\.NAME\)/.test(host),
       "版本号单一数据源：manifest/APK 文件名/界面「软件版本」三处一致");
 check(/"\/api\/update\/check"/.test(host)
@@ -695,15 +698,15 @@ check(/"\/api\/channel\/probe"/.test(host)
       && /"\/api\/channel\/set"/.test(host)
       && /o\.put\("channel", ChannelStore\.toJson\(\)\)/.test(host),
       "暴露通道探测/保存接口，state 里带当前通道与远端提示");
-check(/function applyAdaptiveLayout\(\)/.test(html)
-      && /--fs-s/.test(html)
-      && /data-layout="narrow"/.test(html)
-      && /body\[data-layout="tight"\]/.test(html)
-      && /window\.addEventListener\("resize", relayout\)/.test(html),
-      "界面按实测视口短边算三档字号并切换 narrow/tight 布局，换分辨率不再裁切重叠");
-check(/Math\.min\(w, h\)/.test(html)
-      && /clamp\(u \* 0\.022, 12, 26\)/.test(html),
-      "字号以短边为基准并夹在 12–26px，竖屏/长条屏不会放大到顶出卡片");
+check(/function measureViewport\(\)/.test(html)
+      && !/applyAdaptiveLayout/.test(html)
+      && !/data-layout=/.test(html)
+      && !/setProperty\("--fs-s"/.test(html),
+      "布局交给 CSS aspect-ratio 断点，JS 不再改字号/换布局（曾导致比例乱跳、间隙不齐）");
+check(/@media \(min-aspect-ratio: 2\/1\)/.test(html)
+      && /@media \(max-aspect-ratio: 1599\/1000\)/.test(html)
+      && /@media \(max-aspect-ratio: 1\/1\)/.test(html),
+      "三档断点仍在：超宽三列 / 窄横屏两列 / 近方形单列，换分辨率仍能排开");
 check(/id="chSheet"/.test(html)
       && /id="chScan"/.test(html)
       && /runChannelProbe/.test(html)

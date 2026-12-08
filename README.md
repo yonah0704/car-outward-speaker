@@ -9,8 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
-[![Tests](https://img.shields.io/badge/tests-156%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.2.3-blue)](#手动检查更新)
+[![Tests](https://img.shields.io/badge/tests-223%20passing-brightgreen)](#测试)
+[![Version](https://img.shields.io/badge/version-v1.2.14-blue)](#手动检查更新)
 
 </div>
 
@@ -113,7 +113,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.2.3.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.14.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -170,7 +170,7 @@ adb install -r out/cartalk.apk
 ├── AndroidManifest.xml      # minSdk21/targetSdk28，声明权限
 ├── build.sh                 # aapt2 + javac + d8 + apksigner 全链路构建
 ├── test.sh                  # 离线自检入口（无需车机）
-├── src/com/car/talk/        # 26 个 Java 类（UI/音频/通道/外设/工具/更新检查）
+├── src/com/car/talk/        # 33 个 Java 类（UI/音频/通道/外设/工具/更新检查）
 ├── assets/ui/               # WebView 页面 + JS 桥 + 上传页
 ├── res/                     # 应用图标与资源
 ├── lib/                     # 依赖库
@@ -178,6 +178,12 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### v1.2.14
+- 撤销 v1.2.3 的「按视口强制换字号/换布局」：那套逻辑让非 400 比例的屏出现间隙不齐、比例一会一变；布局一律回归 CSS `aspect-ratio` 断点（超宽三列 / 窄横屏两列 / 近方形单列）
+- 判断依据来自 2736×980 实车截图像素对比：卡片位置与间距与 v1.2.2 完全一致，只是「车外通道」行与波形区不同
+- 新增 BLE 按键诊断探针 `--es test bleprobe`（车机 Android 9 无 HOGP 主机时的排查工具，只在 `--es test` 下运行，不影响正常喊话/音效/手柄）
+- 目标设备约束的验证结论写进代码注释：方向盘按键由车厂 `HardKeyService` 分发、不走标准 `KeyEvent`
 
 ### v1.2.3
 - 车外通道改为可探测、可配置：读本机路由表发现内网网段，扫 23 端口并验证 root 登录，结果可保存

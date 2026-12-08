@@ -289,6 +289,26 @@ public class BoardActivity extends Activity {
                 @Override public void run() { dumpShot(); }
             }, 9000);
         }
+        /* BLE 按键探针：`am start --es test bleprobe [--ei secs 45]`
+           连上已配对的 LE 设备、订阅 0x1812 的 Report，把服务/特征/报告字节打进
+           logcat（tag CarTalkBle），用来确认这台车机的 GATT 多客户端是否可用。
+           探针只读，不改任何按键行为。 */
+        if (test != null && "bleprobe".equals(test)) {
+            final long secs = getIntent().getIntExtra("secs", 45);
+            final boolean kick = getIntent().getIntExtra("kick", 0) == 1;
+            final boolean bond = getIntent().getIntExtra("bond", 0) == 1;
+            final boolean unbond = getIntent().getIntExtra("unbond", 0) == 1;
+            final boolean rebond = getIntent().getIntExtra("rebond", 1) == 1;
+            String a = getIntent().getStringExtra("addr");
+            final String addr = (a == null || a.length() == 0) ? BlePad.DEFAULT_ADDR : a;
+            web.postDelayed(new Runnable() {
+                @Override public void run() {
+                    Log.w(TAG, "BLEPROBE 启动 " + secs + "s kick=" + kick + " bond=" + bond + " addr=" + addr);
+                    if (bond) BlePad.get(BoardActivity.this).bondProbe(secs * 1000L, addr, unbond, rebond);
+                    else BlePad.get(BoardActivity.this).probe(secs * 1000L, kick);
+                }
+            }, 2500);
+        }
         if (test != null && "shot".equals(test)) {
             web.postDelayed(new Runnable() {
                 @Override public void run() {
