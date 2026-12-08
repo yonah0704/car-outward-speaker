@@ -1,5 +1,5 @@
 {
-  "version": "1.2.18",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.18/cartalk-v1.2.18.apk",
-  "notes": "v1.2.18：修复「下载完永远不弹安装」——系统 DownloadManager 在本车机会被卷校验与 JobScheduler 网络约束卡死，改为 App 内自下载 + ApkProvider 交给安装器；冷启动兜底补拉安装器；下载看门狗。另含 AdbGuard 自动恢复 USB 调试（需一次性授权）。离线自检 235 项全过。"
+  "version": "1.2.20",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.20/cartalk-v1.2.20.apk",
+  "notes": "v1.2.20：方向盘语音键松手改为 Binder 直连车厂 HardKeyService，根治车机重启关 USB 调试 / 授权弹窗 / 等 60 秒三问题；实车验证按住 7.2s 松手即停、全程零 ADB。若长按同时唤起车手互联，请先在系统应用信息页一键停用 ICCOA Carlink。离线自检 243 项全过。"
 }
