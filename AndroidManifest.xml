@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.car.talk"
-    android:versionCode="28"
-    android:versionName="1.2.16">
+    android:versionCode="30"
+    android:versionName="1.2.18">
 
     <!-- 车机 Android 9 对 targetSdk<4 的 app 强制小窗兼容模式（窗口只有 810×320），
          导致 WebView 显示不全。明确声明 targetSdk 28 恢复正常全屏。 -->
@@ -88,10 +88,23 @@
             </intent-filter>
         </receiver>
 
-        <!-- 更新下载完成：自动拉起系统安装界面 -->
+        <!-- 更新包共享：App 自己下载到私有目录，安装器通过这个 provider 读
+             （安装器读不了 /data/data/com.car.talk）。可替代 androidx FileProvider。 -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.car.talk.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- 更新下载完成：自动拉起系统安装界面。
+             exported 必须是 true：DOWNLOAD_COMPLETE 由系统下载器
+             （com.android.providers.downloads，独立进程独立 uid）发出，
+             exported="false" 只接受「同 uid」的广播，这条会被直接丢掉，
+             onReceive 一次都不执行 —— 这正是「下载完永远不弹安装」的原因之一。
+             伪造广播无害：onReceive 里会比对本地保存的 download_id。 -->
         <receiver
             android:name=".UpdateInstallReceiver"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>

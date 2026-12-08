@@ -141,6 +141,50 @@ public class BoardActivity extends Activity {
         // adb 自检入口：am start -n com.car.talk/.BoardActivity --es test play
         // 绕开 WebView 缩放导致的坐标点击错位，直接调原生播放，用于车上排障。
         String test = getIntent() == null ? null : getIntent().getStringExtra("test");
+
+        /* 冷启动兜底：下载已完成、但没收到 DOWNLOAD_COMPLETE（部分 ROM 会拦跨应用广播）。
+           只在本版本还没自动装过时补一次，避免每次开 App 都弹安装器。 */
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    org.json.JSONObject st = UpdateDownloader.status(getApplicationContext());
+                    if (!"completed".equals(st.optString("status"))) return;
+                    android.content.SharedPreferences sp = getApplicationContext()
+                            .getSharedPreferences(UpdateDownloader.SP, MODE_PRIVATE);
+                    String v = sp.getString(UpdateInstallReceiver.K_VER, "");
+                    if (!v.isEmpty()
+                            && v.equals(sp.getString(UpdateInstallReceiver.K_DONE, ""))) return;
+                    Log.w("CarTalkUpdate", "冷启动发现已完成未安装，补拉安装器 " + v);
+                    UpdateInstallReceiver.launch(getApplicationContext());
+                } catch (Throwable ignore) { }
+            }
+        }, "update-catchup").start();
+
+        /* 更新链路自检：am start -n com.car.talk/.BoardActivity --es test update:download
+           走和界面按钮完全相同的路径（check → enqueue），用于车上排查下载/安装。
+           跑完看 CarTalkUpdate 的 CHECK= / DOWNLOAD= 以及 DownloadManager 日志。 */
+        if (test != null && "update:download".equals(test)) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        org.json.JSONObject r = UpdateChecker.check(getApplicationContext());
+                        Log.w("CarTalkUpdate", "CHECK=" + r);
+                        String url = r.optString("url", "");
+                        String ver = r.optString("latest", "");
+                        /* 诊断用：加唯一后缀，绕开「同版本已在下载」的去重，
+                           方便反复验证下载链路本身。 */
+                        ver = (ver.isEmpty() ? "probe" : ver) + "-probe"
+                                + (System.currentTimeMillis() / 1000);
+                        Log.w("CarTalkUpdate", "DOWNLOAD="
+                                + UpdateDownloader.enqueue(getApplicationContext(), url, ver));
+                    } catch (Throwable t) {
+                        Log.w("CarTalkUpdate", "DOWNLOAD_FAIL=" + t);
+                    }
+                }
+            }, "update-download").start();
+            finish();
+        }
+
         // 探索下一版 V8 声浪：验证 Car API 能否读到油门开度（只读，不接播放链）
         if (test != null && "pedal".equals(test)) {
             final PedalProbe probe = new PedalProbe(this);

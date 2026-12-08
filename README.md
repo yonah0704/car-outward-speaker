@@ -9,8 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
-[![Tests](https://img.shields.io/badge/tests-230%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.2.16-blue)](#手动检查更新)
+[![Tests](https://img.shields.io/badge/tests-235%20passing-brightgreen)](#测试)
+[![Version](https://img.shields.io/badge/version-v1.2.18-blue)](#手动检查更新)
 
 </div>
 
@@ -113,7 +113,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.2.16.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.18.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -170,7 +170,7 @@ adb install -r out/cartalk.apk
 ├── AndroidManifest.xml      # minSdk21/targetSdk28，声明权限
 ├── build.sh                 # aapt2 + javac + d8 + apksigner 全链路构建
 ├── test.sh                  # 离线自检入口（无需车机）
-├── src/com/car/talk/        # 34 个 Java 类（UI/音频/通道/外设/工具/更新检查）
+├── src/com/car/talk/        # 35 个 Java 类（UI/音频/通道/外设/工具/更新检查）
 ├── assets/ui/               # WebView 页面 + JS 桥 + 上传页
 ├── res/                     # 应用图标与资源
 ├── lib/                     # 依赖库
@@ -178,6 +178,28 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### v1.2.18
+- **修「下载完永远不弹安装」**（实车定位到三处，缺一不可）：
+  - 系统 DownloadManager 在本 ROM 上永远不开始下载——两处限制：
+    1. `DownloadProvider.Helpers.isFilenameValid()` 要求目标文件落在某个可写
+       `StorageVolume` 之下，而本车机卷是 `path=/storage/emulated`（没有 `/0` 层），
+       `setDestinationInExternalPublicDir(DOWNLOADS, ...)` 直接被判
+       `Path appears to be invalid`，记录建了却不再推进；
+    2. 下载任务由 JobScheduler 执行，要求 `CONNECTIVITY` 约束，本 ROM 以太网
+       `NetworkCapabilities` 缺 `NOT_ROAMING` 位，`dumpsys jobscheduler` 永远显示
+       `Unsatisfied constraints: CONNECTIVITY`，`total_bytes=-1 / current_bytes=0`。
+  - 改为 **App 内 `HttpURLConnection` 自下载**到私有目录（`files/update/`），
+    完成后再交给系统安装器；整条链路不碰 DownloadProvider 的路径校验，
+    也不依赖 JobScheduler 网络约束。
+  - 新增 `ApkProvider`（只读、只放行 `update/` 下纯文件名 APK），把 `content://`
+    交给安装器——安装器读不了 App 私有目录；本项目无 support/androidx 依赖，
+    自写 80 行替代 `FileProvider`。
+  - `UpdateInstallReceiver` 的 `exported` 改 `true`：`DOWNLOAD_COMPLETE` 由
+    独立 uid 的系统下载器发出，`false` 会在投递阶段被丢掉。
+  - 冷启动兜底：打开 App 时若检测到「已下载未安装」，主动补拉安装器
+    （部分 ROM 会拦跨应用广播）。
+  - 下载看门狗：线程已死或 90 秒无进展即报失败，不再让界面永远停在「下载中」。
 
 ### v1.2.16
 - 新增 `AdbGuard`：部分 ROM 每次重启会关掉 USB 调试，导致方向盘喊话「松开」拿不到（只能等 60 秒硬超时）。开机广播与冷启动各补一次——**只有拿到 `WRITE_SECURE_SETTINGS` 才写 `adb_enabled`**，没授权只记日志，绝不假装成功

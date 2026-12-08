@@ -578,15 +578,16 @@ const updDownloader = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateDo
 check(/"\/api\/update\/download"/.test(host)
       && /"\/api\/update\/status"/.test(host)
       && !/api\/update\/open/.test(host)
-      && /DownloadManager\.Request/.test(updDownloader)
-      && /VISIBILITY_VISIBLE_NOTIFY_COMPLETED/.test(updDownloader)
-      && /STATUS_SUCCESSFUL/.test(updDownloader),
-      "发现新版后不再打开下载页：用户点「立即更新」才用系统 DownloadManager 下载，完成后自动拉起安装界面");
+      && /HttpURLConnection/.test(updDownloader)
+      && !/DownloadManager\.Request/.test(updDownloader)
+      && /UpdateInstallReceiver\.launch/.test(updDownloader),
+      "发现新版后不打开下载页：App 内 HttpURLConnection 自下载（系统 DownloadManager 在本 ROM 卷校验/JobScheduler 网络约束下永远不开始），完成后自动拉起安装");
 check(/a\.optString\("url", ""\)/.test(updater)
       && /application\/octet-stream/.test(updater)
-      && /addRequestHeader\("Accept", "application\/octet-stream"\)/.test(updDownloader)
+      && /setRequestProperty\("Accept", "application\/octet-stream"\)/.test(updDownloader)
+      && /setInstanceFollowRedirects\(false\)/.test(updDownloader)
       && /VERSION_JSON_API/.test(appVer),
-      "国内车机下载链路：优先 GitHub API 资产接口 + octet-stream 头（github.com 直链实车超时），version.json 也加 API 兜底");
+      "国内车机下载链路：GitHub API 资产接口 + octet-stream 头，手动跟随 302（github.com 直链实车超时），version.json 也加 API 兜底");
 check(/local_ahead/.test(updater) && /本地验证版/.test(html),
       "本地验证版高于 GitHub 发布版时如实提示「暂未同步」，不误报「已是最新版本」");
 check(/id="updateSheet"/.test(html)
@@ -599,6 +600,24 @@ check(/id="updateSheet"/.test(html)
           path.join(ROOT, "src/com/car/talk/UpdateInstallReceiver.java"), "utf8"))
       && /REQUEST_INSTALL_PACKAGES/.test(manifestSrc),
       "检查结果弹窗始终显示；有新版时出现「立即更新」，下载完成广播自动拉起系统安装界面（系统安装器仍确认一次）");
+
+/* ---- 2026-12-08 更新装不上：两处系统限制 + 一处权限，全部实车定位 ---- */
+const apkProv = fs.readFileSync(path.join(ROOT, "src/com/car/talk/ApkProvider.java"), "utf8");
+check(/extends ContentProvider/.test(apkProv)
+      && /openFile/.test(apkProv)
+      && /contains\("\.\."\)/.test(apkProv)
+      && /android:authorities="com\.car\.talk\.apk"/.test(manifestSrc)
+      && /android:grantUriPermissions="true"/.test(manifestSrc),
+      "ApkProvider：只读、只放行 update/ 下纯文件名 APK，内容 URI 交给系统安装器（安装器读不了 App 私有目录）");
+check(!/r\.setDestinationInExternalPublicDir/.test(updDownloader)
+      && /getFilesDir\(\)/.test(apkProv),
+      "下载目标不再走外部公共 Download 目录：本 ROM 的 StorageManager 卷是 /storage/emulated 没有 /0 层，公共目录会被 DownloadProvider 判 Path appears to be invalid");
+check(/android:name="\.UpdateInstallReceiver"[\s\S]{0,80}?android:exported="true"/.test(manifestSrc),
+      "UpdateInstallReceiver 必须 exported=true：DOWNLOAD_COMPLETE 由独立 uid 的系统下载器发出，false 会在投递阶段被丢掉");
+check(/冷启动发现已完成未安装/.test(board),
+      "冷启动兜底：即使 ROM 拦跨应用广播，打开 App 也能补拉安装器");
+check(/STALL_MS/.test(updDownloader) && /下载中断/.test(updDownloader),
+      "下载看门狗：线程已死或长时间无进展就报失败，不再让界面永远停在「下载中」");
 
 /* ---- 2026-12-07 蓝牙快捷键：主界面合并为单入口 + 二级菜单 ---- */
 check(/id="padEntry"/.test(html)
