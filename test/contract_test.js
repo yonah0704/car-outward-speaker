@@ -387,6 +387,36 @@ check(/static boolean isLive\(\)/.test(fs.readFileSync(
       && !/if \(BallTalk\.CURRENT != null\) \{/.test(vrKey),
       "再长按判定用 isLive()（真在推流）而非 CURRENT != null——松手收尾异步期间 CURRENT 未清空，紧跟着再按必须开新会话而不是误报「喊话结束」");
 
+/* ---- 2026-12-08 无 ADB 模式：别人车机重启后 USB 调试是关的 ---- */
+check(/silenceStopMs/.test(ball)
+      && /VrKeyUpMonitor\.isOnline\(\)/.test(ball)
+      && /autoStopped/.test(ball)
+      && /static synchronized BallTalk begin\(Context c, Listener l, int silenceAutoMs\)/.test(ball),
+      "无 ADB 兜底：连续静音够久自动收尾，但只在松手监视离线时生效（在线时不猜，避免切断说话中途停顿）");
+check(/VrKeyUpMonitor\.isOnline\(\)/ .test(ball) && /!VrKeyUpMonitor\.isOnline\(\)/.test(ball),
+      "静音判决必须显式判断 !isOnline()：在线走 action=3 即时收尾");
+check(/BallTalk\.begin\(APP, new BallTalk\.Listener/.test(vrKey)
+      && /\}, 1600\);/.test(vrKey),
+      "方向盘喊话传入 1600ms 静音阈值：拿不到松手事件时说到停 1.6 秒自动结束（不再干等 60 秒）");
+check(/private static boolean adbEnabled\(/.test(upMon)
+      && /Settings\.Global\.ADB_ENABLED/.test(upMon)
+      && /if \(!adbEnabled\(ctx\)\)/.test(upMon),
+      "USB 调试关闭时监视器不连 adbd——避免每次喊话都弹「允许USB调试」，松开交给静音兜底");
+check(/无 ADB · 说完停顿 1\.6 秒自动结束/.test(html),
+      "界面如实告诉用户：没有 USB 调试也能用，停顿 1.6 秒自动结束");
+
+/* ---- 2026-12-08 重启后 adb 被 ROM 关掉：一次性授权后 App 自己开回来 ---- */
+const adbGuard = fs.readFileSync(path.join(ROOT, "src/com/car/talk/AdbGuard.java"), "utf8");
+check(/WRITE_SECURE_SETTINGS/.test(adbGuard)
+      && /Settings\.Global\.getInt\(/.test(adbGuard)
+      && /Settings\.Global\.putInt\(/.test(adbGuard)
+      && /if \(!granted\(c\)\)/.test(adbGuard),
+      "AdbGuard：只有拿到 WRITE_SECURE_SETTINGS 才动 adb_enabled，没授权只记日志（绝不假装成功）");
+check(/AdbGuard\.ensureAdbOn\(ctx\)/.test(fs.readFileSync(
+          path.join(ROOT, "src/com/car/talk/BootReceiver.java"), "utf8"))
+      && /AdbGuard\.ensureAdbOn\(this\)/.test(board),
+      "开机广播与冷启动都会把被 ROM 关掉的 USB 调试开回来");
+
 /* ---- 2026-12-05 顶栏删除 + 超宽档系统卡 2×2 ---- */
 check(!/<header[^>]*class="topbar"/.test(html)
       && /grid-template-rows:minmax\(0,1fr\);gap:0\}/.test(html),

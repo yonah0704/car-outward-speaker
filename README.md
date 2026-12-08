@@ -9,8 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
-[![Tests](https://img.shields.io/badge/tests-223%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.2.14-blue)](#手动检查更新)
+[![Tests](https://img.shields.io/badge/tests-230%20passing-brightgreen)](#测试)
+[![Version](https://img.shields.io/badge/version-v1.2.16-blue)](#手动检查更新)
 
 </div>
 
@@ -113,7 +113,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.2.14.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.16.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -170,7 +170,7 @@ adb install -r out/cartalk.apk
 ├── AndroidManifest.xml      # minSdk21/targetSdk28，声明权限
 ├── build.sh                 # aapt2 + javac + d8 + apksigner 全链路构建
 ├── test.sh                  # 离线自检入口（无需车机）
-├── src/com/car/talk/        # 33 个 Java 类（UI/音频/通道/外设/工具/更新检查）
+├── src/com/car/talk/        # 34 个 Java 类（UI/音频/通道/外设/工具/更新检查）
 ├── assets/ui/               # WebView 页面 + JS 桥 + 上传页
 ├── res/                     # 应用图标与资源
 ├── lib/                     # 依赖库
@@ -178,6 +178,15 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### v1.2.16
+- 新增 `AdbGuard`：部分 ROM 每次重启会关掉 USB 调试，导致方向盘喊话「松开」拿不到（只能等 60 秒硬超时）。开机广播与冷启动各补一次——**只有拿到 `WRITE_SECURE_SETTINGS` 才写 `adb_enabled`**，没授权只记日志，绝不假装成功
+- 一次性授权（电脑执行）后重启不丢：`pm grant com.car.talk android.permission.WRITE_SECURE_SETTINGS`
+- 配套 `install-for-friend.sh`：扫网段找车机 → 装包 → 授权 → 停 Carlink（停用别人的包需要系统权限，UI 里点不动）
+
+### v1.2.15
+- 无 ADB 兜底：`BallTalk` 新增「说完停顿 1.6 秒自动收尾」，仅在松手监视离线时启用（在线时走 `action=3` 即时收尾，不猜静音，避免切断说话中途停顿）
+- `VrKeyUpMonitor` 增加 `adbEnabled` 门：USB 调试关闭时不连 adbd，避免每次喊话弹「允许 USB 调试」
 
 ### v1.2.14
 - 撤销 v1.2.3 的「按视口强制换字号/换布局」：那套逻辑让非 400 比例的屏出现间隙不齐、比例一会一变；布局一律回归 CSS `aspect-ratio` 断点（超宽三列 / 窄横屏两列 / 近方形单列）

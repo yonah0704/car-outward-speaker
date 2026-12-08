@@ -68,6 +68,17 @@ final class BallTalk {
     private volatile LocalSpeaker local;
     private volatile int mode;          // 0=连接中 1/2=实时 3=不可用
 
+    /* ---------- 无 ADB 模式的自动收尾（2026-12-08） ----------
+       其它车机重启后 USB 调试是关的，LocalAdb 连不上 → 拿不到 InputService
+       的 action=3（松开），喊话只能靠 60 秒硬超时。这里用「说完停顿」兜底：
+       连续 silenceStopMs 毫秒没有超过阈值的电平就自己收尾。
+       松手监视在线时**不启用**（那时松开事件会即时到达，静音判决只会误杀
+       说话中途的停顿）。 */
+    private volatile int silenceStopMs;
+    private long lastLoudAt;
+    private int noiseMin = Integer.MAX_VALUE;
+    private volatile boolean autoStopped;
+
     private Thread recThread, startThread, pipeThread;
 
     private BallTalk(Context c, Listener l) {
@@ -91,6 +102,14 @@ final class BallTalk {
 
     /** 检查前置条件并开一条会话；失败会把原因交给 listener，不假装成功 */
     static synchronized BallTalk begin(Context c, Listener l) {
+        return begin(c, l, 0);
+    }
+
+    /**
+     * @param silenceAutoMs 无 ADB 模式下的自动收尾静音阈值（毫秒，0=关闭）。
+     *        只在松手监视离线时生效——在线时松手事件即时而准，不需要猜。
+     */
+    static synchronized BallTalk begin(Context c, Listener l, int silenceAutoMs) {
         BallTalk old = CURRENT;
         /* 上一轮如果已经在收尾（松手后还要把队列推完，约几百毫秒），
            再按住必须开新的会话，否则新声音会被旧会话的 stopFlag 直接吃掉 */
@@ -98,6 +117,7 @@ final class BallTalk {
             /* 复用正在跑的会话时，让这一次的回调接管状态（旧 listener 会被
                FloatBallService 的代次校验挡掉，不更新它就会永远显示喊话中）。 */
             old.listener = l;
+            old.silenceStopMs = silenceAutoMs;
             return old;
         }
 
@@ -116,7 +136,9 @@ final class BallTalk {
         VrKeyUpMonitor.start(c.getApplicationContext());
         BallTalk t = new BallTalk(c, l);
         CURRENT = t;
+        t.silenceStopMs = silenceAutoMs;
         t.downMs = System.currentTimeMillis();
+        t.lastLoudAt = t.downMs;
         t.go();
         return t;
     }
@@ -241,6 +263,14 @@ final class BallTalk {
         int exciteFrom = TEST_EXCITE_PIECE;
         if (exciteFrom > 0 && n >= exciteFrom && n <= exciteFrom + 1) injectExcite(raw, OUT_RATE);
 
+        /* 静音判决看「进麦克风的原始电平」（DSP 之后有门控/增益，不适合当判据） */
+        int pRaw = peak(raw);
+        long nowTs = System.currentTimeMillis();
+        /* 底噪取历史最小值：开口即说也不会把阈值抬到听不见 */
+        if (pRaw < noiseMin) noiseMin = pRaw;
+        int thr = Math.max(600, Math.min(4000, noiseMin * 2));
+        if (pRaw > thr) lastLoudAt = nowTs;
+
         StreamDsp d = dsp;
         byte[] out = (d == null) ? raw : d.process(raw);
         // 与页面实时喊话、预设音效共用同一个音量档位（详见 WavUtil.applyOutputVolume）
@@ -248,10 +278,21 @@ final class BallTalk {
 
         /* 逐片电平：采集是「进麦克风多少」，输出是「送去车外多少」。
            回声/啸叫在这两列上会表现为持续上升，门受压则表现为门值掉到 0.1 附近。 */
-        Log.w(TAG, "片" + n + " 采集=" + TalkHost.dbfs(peak(raw)) + " 输出=" + TalkHost.dbfs(peak(out))
+        Log.w(TAG, "片" + n + " 采集=" + TalkHost.dbfs(pRaw) + " 输出=" + TalkHost.dbfs(peak(out))
                 + (d == null ? "" : " 门=" + String.format(java.util.Locale.US, "%.2f", d.gate())));
 
         while (!queue.offer(out)) queue.poll();
+
+        /* 无 ADB 模式兜底：说完了停顿够久就自己收尾。松手监视在线时不猜——
+           那时 action=3 会即时到达，静音判决反而会切断说话中途的停顿。 */
+        if (silenceStopMs > 0 && !VrKeyUpMonitor.isOnline()
+                && nowTs - lastLoudAt > silenceStopMs
+                && nowTs - downMs > 1200 && !stopFlag) {
+            Log.w(TAG, "静音 " + (nowTs - lastLoudAt) + "ms（阈值 " + thr + "）→ 自动收尾"
+                    + "（无 ADB 模式：拿不到松手事件）");
+            autoStopped = true;
+            end();
+        }
     }
 
     private int emitted;
@@ -318,7 +359,8 @@ final class BallTalk {
                 if (s == null && spk == null) tail = "通道未就绪";
                 else if (spk != null) tail = "车内演练";
                 else tail = "已播" + s.playedCount() + "片 · 首片起播" + s.firstPlayMs() + "ms";
-                Log.w(TAG, "喊话结束 按住=" + String.format("%.1f", sec) + "s · " + tail);
+                Log.w(TAG, "喊话结束 按住=" + String.format("%.1f", sec) + "s · " + tail
+                        + (autoStopped ? " · 静音自动收尾" : ""));
                 TalkHost.markLastPtt(System.currentTimeMillis() - downMs);
                 /* 只清自己：收尾期间用户可能已经开了新会话，不能把新的顶掉 */
                 if (CURRENT == BallTalk.this) CURRENT = null;

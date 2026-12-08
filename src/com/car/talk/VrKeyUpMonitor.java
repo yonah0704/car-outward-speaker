@@ -47,11 +47,32 @@ public final class VrKeyUpMonitor {
 
     private VrKeyUpMonitor() { }
 
+    /**
+     * USB 调试是否开着。没开时 adbd 根本不在监听，连上去只会白等 + 触发
+     * 「允许USB调试」授权框（本 ROM 授权不持久化，一次连接弹一次）。
+     *
+     * 2026-12-08 车友反馈：别的车机重启后 USB 调试会被关掉，导致「松开」
+     * 永远拿不到、每次喊话都要等 60 秒。现在没开 adb 就干脆不连，
+     * 松开交给 BallTalk 的「静音 1.6 秒自动收尾」兜底。
+     */
+    private static boolean adbEnabled(Context ctx) {
+        try {
+            return android.provider.Settings.Global.getInt(ctx.getContentResolver(),
+                    android.provider.Settings.Global.ADB_ENABLED, 0) == 1;
+        } catch (Throwable t) {
+            return true;            // 读不到就按原逻辑尝试，不把功能直接挡死
+        }
+    }
+
     public static void start(Context ctx) {
         synchronized (LOCK) {
             /* 已在线或正在等授权就不要重建连接：本 ROM 每建一次连接弹一次框 */
             if (online || LocalAdb.isAuthPending()) {
                 Log.w(TAG, "监视器已在线/等授权，跳过重复启动");
+                return;
+            }
+            if (!adbEnabled(ctx)) {
+                Log.w(TAG, "USB 调试未开启 → 不连 adb，松开改用「静音 1.6 秒自动收尾」");
                 return;
             }
             gen++;

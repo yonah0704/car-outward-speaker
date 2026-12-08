@@ -29,6 +29,10 @@ public class BootReceiver extends BroadcastReceiver {
         String action = intent == null ? null : intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action)) return;
 
+        /* 先把 USB 调试恢复回来（有的 ROM 每次重启都关掉它，方向盘「松开」
+           全靠它）：没授 WRITE_SECURE_SETTINGS 时这里只是一行日志。 */
+        AdbGuard.ensureAdbOn(ctx);
+
         SharedPreferences sp = ctx.getSharedPreferences("cartalk", Context.MODE_PRIVATE);
         if (!sp.getBoolean("autostart", false)) {
             Log.w(TAG, "开机自启未开启，跳过");

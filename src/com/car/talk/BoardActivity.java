@@ -309,6 +309,9 @@ public class BoardActivity extends Activity {
                 }
             }, 2500);
         }
+        /* 冷启动也补一次：用户可能不开机自启，而是直接点开 App */
+        AdbGuard.ensureAdbOn(this);
+
         if (test != null && "shot".equals(test)) {
             web.postDelayed(new Runnable() {
                 @Override public void run() {

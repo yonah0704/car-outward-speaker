@@ -88,6 +88,9 @@ public class VrKeyReceiver extends BroadcastReceiver {
         /* 2026-12-07 定稿：前台时不再弹文字 toast——页面左侧圆形喊话键会同步
            变红/呼吸，用户不需要看提示。后台仍保留结束 toast（见 onKeyUp）。 */
         TalkHost.setNativePtt(true, "vrkey");
+        /* 松手监视拿不到（没开 USB 调试 / 授权被清）时，用「说完停顿 1.6 秒」
+           自动收尾——否则只能等 60 秒硬超时，别人车上等于每次喊话都卡满 60 秒。
+           监视在线时这个参数不生效（BallTalk 自己判断），松开即停。 */
         BallTalk.begin(APP, new BallTalk.Listener() {
             @Override public void onTalkState(boolean talkingNow, String msg) {
                 Log.w(TAG, "回调 talking=" + talkingNow + " msg=" + msg);
@@ -96,7 +99,7 @@ public class VrKeyReceiver extends BroadcastReceiver {
                     if (msg != null && !msg.contains("已结束")) toast(APP, msg);
                 }
             }
-        });
+        }, 1600);
         MAIN.removeCallbacks(TIMEOUT);
         MAIN.postDelayed(TIMEOUT, SAFETY_MS);
     }

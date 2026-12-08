@@ -952,7 +952,7 @@
           </div>
           <div class="vrpanel" id="vrPanel" style="display:none">
             <div class="vrrow"><span>操作方式</span>
-              <span class="vrtip">长按 0.5 秒起喊 · 按住说话 · 松手结束</span>
+              <span class="vrtip">长按 0.5 秒起喊 · 按住说话 · 松手结束（无 ADB 时停顿 1.6 秒自动结束）</span>
             </div>
             <div class="vrrow"><span>松手监视</span>
               <span class="vrtip" id="vrMonText" style="display:none">…</span>
@@ -987,7 +987,7 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.2.14</span>
+            <span class="v" id="verText">1.2.16</span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
@@ -1584,7 +1584,9 @@ function renderSettings(s) {
       mon.textContent = "等待USB授权 · 车机屏幕点「允许USB调试」后立即恢复";
       mon.style.color = "var(--warn)";
     } else {
-      mon.textContent = "离线 · 松手不会即时结束（60 秒自动收尾）。App 在自动重连";
+      /* 2026-12-08：没有 USB 调试时不再只能等 60 秒——BallTalk 改成
+         「说完停顿 1.6 秒自动收尾」，所以离线也要说清楚它仍然可用。 */
+      mon.textContent = "无 ADB · 说完停顿 1.6 秒自动结束（不用每次开 USB 调试）";
       mon.style.color = "var(--warn)";
     }
   }
