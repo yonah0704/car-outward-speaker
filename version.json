@@ -1,5 +1,5 @@
 {
-  "version": "1.2.14",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.14/cartalk-v1.2.14.apk",
-  "notes": "v1.2.14：撤销按视口强制换字号/换布局（修复间隙大小不一、比例一会一变）；车外通道改为可探测可配置，新增通道面板；新增 BLE 按键诊断探针；离线自检 223 项全过。"
+  "version": "1.2.16",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.16/cartalk-v1.2.16.apk",
+  "notes": "v1.2.16：新增 AdbGuard，重启后自动恢复被 ROM 关掉的 USB 调试（需一次性授予 WRITE_SECURE_SETTINGS）；无 ADB 时说完停顿 1.6 秒自动收尾；离线自检 230 项全过。"
 }
