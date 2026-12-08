@@ -1,5 +1,5 @@
 {
-  "version": "1.2.16",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.16/cartalk-v1.2.16.apk",
-  "notes": "v1.2.16：新增 AdbGuard，重启后自动恢复被 ROM 关掉的 USB 调试（需一次性授予 WRITE_SECURE_SETTINGS）；无 ADB 时说完停顿 1.6 秒自动收尾；离线自检 230 项全过。"
+  "version": "1.2.18",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.18/cartalk-v1.2.18.apk",
+  "notes": "v1.2.18：修复「下载完永远不弹安装」——系统 DownloadManager 在本车机会被卷校验与 JobScheduler 网络约束卡死，改为 App 内自下载 + ApkProvider 交给安装器；冷启动兜底补拉安装器；下载看门狗。另含 AdbGuard 自动恢复 USB 调试（需一次性授权）。离线自检 235 项全过。"
 }
