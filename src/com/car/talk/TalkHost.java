@@ -139,6 +139,9 @@ public class TalkHost {
         this.app = ctx.getApplicationContext();
         this.sp = app.getSharedPreferences("cartalk", Context.MODE_PRIVATE);
         ChannelStore.init(app);
+        /* 车速/档位只读监视（直连 ICarProperty AIDL，失败静默降级，不影响喊话） */
+        vehicle = new VehicleMonitor(app);
+        vehicle.start();
         loadSettings();
         lib = new SoundLib(app);
         uploader = new UploadServer(app, lib);
@@ -152,6 +155,7 @@ public class TalkHost {
     }
 
     private final Context app;
+    private final VehicleMonitor vehicle;
 
     /** 系统悬浮球（Service）拿不到页面状态，只能通过这个入口回调播放 */
     static volatile TalkHost CURRENT;
@@ -357,6 +361,25 @@ public class TalkHost {
                 return sync(o);
             }
 
+            /* ---- 多套音效方案 ---- */
+            if ("/api/profile/use".equals(path)) {
+                boolean ok = lib.useProfile(body.optString("id", ""));
+                JSONObject o = ok(); o.put("ok", ok); return sync(o);
+            }
+            if ("/api/profile/save".equals(path)) {
+                SoundLib.Profile p = lib.saveProfileAs(body.optString("name", ""));
+                JSONObject o = ok(); o.put("ok", true); o.put("id", p.id); o.put("name", p.name);
+                return sync(o);
+            }
+            if ("/api/profile/rename".equals(path)) {
+                boolean ok = lib.renameProfile(body.optString("id", ""), body.optString("name", ""));
+                JSONObject o = ok(); o.put("ok", ok); return sync(o);
+            }
+            if ("/api/profile/delete".equals(path)) {
+                boolean ok = lib.deleteProfile(body.optString("id", ""));
+                JSONObject o = ok(); o.put("ok", ok); return sync(o);
+            }
+
             if ("/api/library/delete".equals(path)) {
                 boolean okDel = lib.delete(body.optString("id", ""));
                 JSONObject o = ok();
@@ -481,6 +504,8 @@ public class TalkHost {
         }
         o.put("presets", arr);
         o.put("slots", lib.slotsJson());
+        o.put("profiles", lib.profilesJson());
+        o.put("active_profile", lib.activeProfileId());
         /* 快捷键映射：页面「快捷键」卡片 + 九格右上角徽标的数据源 */
         o.put("padkeys", PadKeys.get(app).stateJson());
         o.put("upload", uploadInfoJson());
@@ -511,9 +536,18 @@ public class TalkHost {
            四态 binder=直连在线（最优，重启/授权都不影响）；
            online=ADB 流在线；auth=等用户点「允许USB调试」；offline=都不可用。 */
         boolean binderReady = HardKeyBinderMonitor.isReady();
+        boolean swallowReady = HardKeyBinderMonitor.isSwallowReady();
         o.put("vrmon", binderReady || VrKeyUpMonitor.isOnline());
         o.put("vrmon_status", binderReady ? "binder" : VrKeyUpMonitor.status());
         o.put("vrmon_binder", binderReady);
+        o.put("vrmon_swallow", swallowReady);
+        /* 可选音质增强开关：默认关，打开后按分片流式生效（风噪抑制 / 虚拟低音） */
+        o.put("nr", app.getSharedPreferences("cartalk", android.content.Context.MODE_PRIVATE).getBoolean("nr", false));
+        o.put("vb", app.getSharedPreferences("cartalk", android.content.Context.MODE_PRIVATE).getBoolean("vb", false));
+        /* 车速/档位只读回报（不参与任何音频增益干预） */
+        o.put("speed", VehicleMonitor.speedKmh() < 0 ? -1 : (int) Math.round(VehicleMonitor.speedKmh()));
+        o.put("gear", VehicleMonitor.gear());
+        o.put("vlink", VehicleMonitor.isAvailable());
         o.put("native_ptt", nativePtt ? nativePttSource : JSONObject.NULL);
         o.put("version", AppVersion.NAME);
         o.put("version_code", AppVersion.CODE);
@@ -813,6 +847,9 @@ public class TalkHost {
         }
 
         live = s;
+        android.content.SharedPreferences dspSp = app.getSharedPreferences("cartalk", android.content.Context.MODE_PRIVATE);
+        StreamDsp.NR_ON = dspSp.getBoolean("nr", false);
+        StreamDsp.VB_ON = dspSp.getBoolean("vb", false);
         dsp = new StreamDsp(STREAM_RATE);
         /* 回声抵消：车外喇叭 → 车内麦克风的回授延迟约 1.2s，链路增益≈1，
            不处理就会「按住一直有回声」。拿播出的 PCM 当参考减掉它，
@@ -1068,6 +1105,8 @@ public class TalkHost {
             /* ICCOA 不随开关自动翻转：那条修复路也走 adb，别再额外弹框。 */
         }
         if (body.has("theme")) e.putString("theme", body.optString("theme"));
+        if (body.has("nr")) { e.putBoolean("nr", body.optBoolean("nr")); StreamDsp.NR_ON = body.optBoolean("nr"); }
+        if (body.has("vb")) { e.putBoolean("vb", body.optBoolean("vb")); StreamDsp.VB_ON = body.optBoolean("vb"); }
         e.apply();
 
         if (body.has("mode")) {

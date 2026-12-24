@@ -176,6 +176,23 @@ public class BoardActivity extends Activity {
             final PedalProbe probe = new PedalProbe(this);
             probe.start();
         }
+        // 车速/档位联动自检：启动 VehicleMonitor 并每 1 秒回报一次读数（15 秒）
+        if (test != null && "vehicle".equals(test)) {
+            final VehicleMonitor vm = new VehicleMonitor(this);
+            vm.start();
+            web.postDelayed(new Runnable() {
+                final int[] n = {0};
+                @Override public void run() {
+                    Log.w("VehicleMonitor", "自检 #" + n[0] + " 车速="
+                            + String.format(java.util.Locale.US, "%.1f", VehicleMonitor.speedKmh())
+                            + "km/h 档位=" + VehicleMonitor.gear()
+                            + " 可用=" + VehicleMonitor.isAvailable()
+                            + " 距今=" + (System.currentTimeMillis() - VehicleMonitor.lastEventMs()) + "ms");
+                    if (++n[0] < 15) web.postDelayed(this, 1000);
+                    else vm.stop();
+                }
+            }, 1500);
+        }
         // 探索 GwmAdapter 旁路：验证普通 App 能否读到油门开度
         if (test != null && "adapter".equals(test)) {
             new AdapterProbe(this).start();
@@ -210,17 +227,38 @@ public class BoardActivity extends Activity {
                 @Override public void run() { host.rawLive(); }
             }, 6000);
         }
-        /* 方向盘语音键的实车自检入口：直接写开关，绕开 WebView 缩放导致的点击坐标不可信 */
+        /* 方向盘语音键的实车自检入口：走和界面开关相同的 /api/settings（含 Binder 注册），
+           绕开 WebView 缩放导致的点击坐标不可信 */
+        /* 现场 JS 自检入口：--es test eval:<js>（仅 adb 本地调试用，免为每次验证改包） */
+        if (test != null && test.startsWith("eval:")) {
+            final String js = test.substring(5);
+            web.postDelayed(new Runnable() {
+                @Override public void run() { evalJs(js); }
+            }, 2500);
+        }
+        /* 现场槽位自检：--es test slot:3:01_麻烦  按名称片段把指定音效绑到某格 */
+        if (test != null && test.startsWith("slot:")) {
+            String[] sp = test.split(":", 3);
+            if (sp.length == 3) {
+                try {
+                    final int idx = Integer.parseInt(sp[1]);
+                    final String key = sp[2].replace("'", "");
+                    web.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            evalJs("fetch('/api/state').then(function(r){return r.json();})"
+                                    + ".then(function(st){var hit=st.presets.find(function(x)"
+                                    + "{return x.label.indexOf('" + key + "')>=0;});"
+                                    + "if(hit) post('/api/slot',{index:" + idx + ",id:hit.id})"
+                                    + ".then(refresh);});");
+                        }
+                    }, 2500);
+                } catch (Exception ignored) { }
+            }
+        }
         if (test != null && test.startsWith("vrkey:")) {
             boolean on = test.endsWith(":on");
-            getSharedPreferences("cartalk", MODE_PRIVATE)
-                    .edit().putBoolean(VrKeyReceiver.PREF_KEY, on).apply();
             Log.w("BoardActivity", "方向盘语音键开关 = " + on);
-            finish();
-        }
-        /* 诊断：模拟用户手动打开方向盘语音键（走和界面开关相同的 /api/settings） */
-        if (test != null && "vrkey:on".equals(test)) {
-            Log.w("VrKeyTest", host.call("{\"path\":\"/api/settings\",\"body\":{\"vrkey\":true},\"id\":999}"));
+            host.call("{\"path\":\"/api/settings\",\"body\":{\"vrkey\":" + on + "},\"id\":999}");
             finish();
         }
         /* 检查更新自检：am start ... --es test update:check，抓 App 内真实错误 */
@@ -262,6 +300,17 @@ public class BoardActivity extends Activity {
             boolean b = Iccoa.setEnabled(this, before);
             Log.w(TAG, "ICCOA 自检 还原→" + before + " ok=" + b
                     + " now=" + Iccoa.isEnabled(this));
+            finish();
+        }
+        /* 语音增强自检：--es test enh:on / enh:off（同时切 nr+vb），
+           方便现场 A/B 跑 loop2 而不必点屏；页面开关走同一份 sp 键。 */
+        if (test != null && test.startsWith("enh:")) {
+            String mode = test.substring(4);
+            boolean nr = "on".equals(mode) || "nr".equals(mode);
+            boolean vb = "on".equals(mode) || "vb".equals(mode);
+            getSharedPreferences("cartalk", MODE_PRIVATE).edit()
+                    .putBoolean("nr", nr).putBoolean("vb", vb).apply();
+            Log.w(TAG, "语音增强自检 nr=" + nr + " vb=" + vb);
             finish();
         }
         if (test != null && "loop".equals(test)) {

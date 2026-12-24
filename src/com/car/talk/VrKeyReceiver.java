@@ -22,21 +22,22 @@ import android.widget.Toast;
  *   - 长按 500ms：发一次 vr://long_press → 这里开始喊话
  *   - 松开：action=3 只走车辆数据总线、不发广播
  *
- * 松开事件的拿到方式（2026-12-08 第三次实车定稿，不再依赖 ADB）：
- *   HardKeyBinderMonitor 直接 bind 车厂 HardKeyService，注册 ISceneKeyListener，
- *   系统把每个硬键事件当 Binder 回调推来（keyCode=1005 / action=0/1/2/3），
- *   看到 action=3 且正在喊话 → 立即收尾。重启免授权、无 60 秒空窗。
+ * 起喊与松开（2026-12-24 实车定稿，不再依赖 ADB、也不依赖停用 Carlink）：
+ *   HardKeyBinderMonitor 直接 bind 车厂 HardKeyService，双通道注册：
+ *     code=1 IHardKeyListener（可吞键）：短按 action=0/1 放行，保住原车语音助手；
+ *       长按 action=2 起喊并返回 true 吞键（挡住 ICCOA Carlink 与 vr://long_press）；
+ *       action=3 收尾并返回 true。
+ *     code=6 ISceneKeyListener（不吞键）：每次按下重新注册 code=1 夺回被原车
+ *       语音助手抢占的 default listener；action=3 幂等收尾兜底。
+ *   系统广播 vr://long_press 只作为老车机 / Binder 不可用时的兼容起喊入口。
  *   旧 VrKeyUpMonitor（adb logcat 流）只在 Binder 不可用时回退。
  *
  * 仍然不用 AIDL 订阅数据总线：2026-12-05 实测绑定
  * com.gwm.android.adapter.server 后松开按键直接触发系统保护、车机自动重启。
- * HardKeyService 不同：exported=true 且无 permission，实测注册 4 码均不崩。
+ * HardKeyService 不同：exported=true 且无 permission，实测注册安全。
  *
  * 兜底：两条监视都没跑起来时，喊话由「说完停顿 1.6 秒自动收尾」（见 begin 的
  * silenceAutoMs）和 SAFETY_MS 硬超时收尾；再长按也可提前结束。
- *
- * 前提：ICCOA Carlink(com.beantechs.linkfusion) 必须禁用，
- * 否则它抢先接走长按去开 Carlink，还会断掉车机热点。
  */
 public class VrKeyReceiver extends BroadcastReceiver {
     private static final String TAG = "VrKeyTalk";
@@ -55,6 +56,20 @@ public class VrKeyReceiver extends BroadcastReceiver {
         }
     };
     private static Context APP;
+    /** Binder 起喊时刻：紧随其后的同一次 vr://long_press 广播（若有）据此去重 */
+    private static volatile long lastBinderStartMs;
+
+    static boolean isEnabled(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getSharedPreferences("cartalk", Context.MODE_PRIVATE)
+                .getBoolean(PREF_KEY, false);
+    }
+
+    /** Binder 长按成立 → 起喊 */
+    static void startFromBinder(Context ctx) {
+        lastBinderStartMs = System.currentTimeMillis();
+        startTalk(ctx);
+    }
 
     @Override public void onReceive(Context ctx, Intent intent) {
         String action = intent == null ? null : intent.getAction();
@@ -62,16 +77,12 @@ public class VrKeyReceiver extends BroadcastReceiver {
         String data = String.valueOf(intent.getData());
         /* 只认语音键的长按事件；短按不发广播，本来就不会到这里 */
         if (!"vr://long_press".equals(data)) return;
-
-        /* 起喊仍走系统广播 vr://long_press（短按不发广播，天然只有长按到这里）。
-           2026-12-08 曾试过「Binder 收到 action=2 直接起喊 + 忽略广播」以吞掉
-           Carlink，但实测 ISceneKeyListener 的返回值不是吞键语义，Carlink 照开，
-           反而多一套起喊逻辑。已回退：长按只由广播起喊，Binder 只负责收尾。
-           Carlink 由「一键停用」保证不抢长按（见 Iccoa / 系统应用信息页）。 */
+        /* Binder 已起喊时忽略紧跟的广播，避免被「再次长按 → 提前结束」误判 */
+        if (System.currentTimeMillis() - lastBinderStartMs < 1200) return;
         startTalk(ctx);
     }
 
-    /** 起喊入口：系统广播 vr://long_press 触发 */
+    /** 起喊入口：Binder 长按成立 或 系统广播 vr://long_press 触发 */
     private static void startTalk(Context ctx) {
         APP = ctx.getApplicationContext();
         SharedPreferences sp = ctx.getSharedPreferences("cartalk", Context.MODE_PRIVATE);
@@ -96,7 +107,9 @@ public class VrKeyReceiver extends BroadcastReceiver {
 
         Log.w(TAG, "长按 → 开始喊话（按住说话 · 松手结束，60 秒上限兜底）"
                 + " 松手监视=" + (HardKeyBinderMonitor.isReady()
-                        ? "binder(直连)" : VrKeyUpMonitor.status()));
+                        ? (HardKeyBinderMonitor.isSwallowReady()
+                                ? "binder(直连+吞键)" : "binder(直连)")
+                        : VrKeyUpMonitor.status()));
         /* 2026-12-07 定稿：前台时不再弹文字 toast——页面左侧圆形喊话键会同步
            变红/呼吸，用户不需要看提示。后台仍保留结束 toast（见 onKeyUp）。 */
         TalkHost.setNativePtt(true, "vrkey");

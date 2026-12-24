@@ -39,6 +39,16 @@
   .btn:active{opacity:.85}
   .btn[disabled]{background:#2a444a;color:#7e9d99}
 
+  .target{
+    display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:12px;
+    background:var(--panel);border:1px solid var(--line);margin-bottom:16px;
+  }
+  .target label{font-size:13.5px;color:var(--muted);flex:none}
+  .target select{
+    flex:1;min-width:0;background:#0d1a1f;color:var(--text);font:inherit;font-size:14px;
+    border:1px solid #2c525c;border-radius:9px;padding:8px 10px;
+  }
+
   .sec{font-size:12px;letter-spacing:.14em;color:var(--muted);margin:0 0 8px 2px}
   .item{
     display:flex;align-items:center;gap:10px;padding:12px 13px;border-radius:12px;
@@ -82,14 +92,21 @@
   <div class="s">可以一次选多个 · 手机里的录音、下载的音效都行</div>
   <input type="file" id="file" accept=".wav,audio/wav,audio/x-wav" multiple>
 </div>
+<div class="target">
+  <label for="slotSel">上传后</label>
+  <select id="slotSel">
+    <option value="-1" selected>仅入库（回到车机再手动绑定）</option>
+    <option value="auto">自动依次填入空格子</option>
+  </select>
+</div>
 <button class="btn" id="pick">从手机里选文件</button>
 
 <div class="sec">车机上已有的音效</div>
 <div id="list"><div class="empty">读取中…</div></div>
 
 <div class="tip">
-  上传完成后回到车机：<b>第二列点空格子 → 选中这条音效</b>，它就会出现在格子里，点一下即可车外播放。<br>
-  支持 16-bit PCM 的 WAV；采样率不限（会自动转成车外通道用的 8 kHz），单条时长上限 60 秒。
+  在上方选「自动依次填入空格子」或指定某一格，<b>传完即自动绑好</b>，回到车机点格子就能车外播放；<br>
+  选「仅入库」则回到车机后手动绑定。支持 16-bit PCM 的 WAV，采样率不限（自动转成 8 kHz），单条上限 60 秒。
 </div>
 
 <div class="toast" id="toast"></div>
@@ -112,11 +129,30 @@ function fmtSize(n) {
   return Math.round(n / 1024) + " KB";
 }
 
+let curSlots = [];
+function renderSlotOptions(items) {
+  const sel = $("#slotSel");
+  const keep = sel.value;
+  let html = '<option value="-1">仅入库（回到车机再手动绑定）</option>'
+           + '<option value="auto">自动依次填入空格子</option>';
+  const idToName = {};
+  items.forEach(it => { idToName[it.id] = it.name; });
+  for (let i = 0; i < 9; i++) {
+    const sid = curSlots[i];
+    const nm = sid && idToName[sid] ? (" · " + idToName[sid]) : " · 空";
+    html += `<option value="${i}">直接绑定到第 ${i + 1} 格${escapeHtml(nm)}</option>`;
+  }
+  sel.innerHTML = html;
+  sel.value = keep;
+}
+
 async function loadList() {
   try {
     const r = await fetch("/api/list", { cache: "no-store" });
     const d = await r.json();
     const items = d.items || [];
+    curSlots = d.slots || [];
+    renderSlotOptions(items);
     if (!items.length) {
       $("#list").innerHTML = '<div class="empty">还没有音效，先在上面选一个 WAV 上传</div>';
       return;
@@ -152,20 +188,42 @@ async function uploadFiles(files) {
   const arr = Array.from(files).filter(f => /\.wav$/i.test(f.name) || /wav/i.test(f.type));
   if (!arr.length) { toast("只支持 WAV 文件", true); return; }
   $("#pick").disabled = true;
-  let ok = 0, fail = 0;
+  const mode = $("#slotSel").value;
+  let nextSlot = -1;
+  if (mode === "auto") {
+    nextSlot = curSlots.findIndex(x => !x);
+    if (nextSlot < 0) nextSlot = 0;   // 九格全满时从第 1 格起覆盖
+  } else if (mode !== "-1") {
+    nextSlot = parseInt(mode, 10);
+  }
+  let ok = 0, fail = 0, bound = 0;
   for (let i = 0; i < arr.length; i++) {
     const f = arr[i];
     $("#prog").style.width = Math.round(i / arr.length * 100) + "%";
     try {
       const buf = await f.arrayBuffer();
-      const r = await fetch("/up?name=" + encodeURIComponent(f.name), {
+      let url = "/up?name=" + encodeURIComponent(f.name);
+      if (nextSlot >= 0 && nextSlot < 9) url += "&slot=" + nextSlot;
+      const r = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: buf
       });
       const d = await r.json();
-      if (d.ok) { ok++; }
-      else { fail++; toast(f.name + "：" + (d.error || "失败"), true); }
+      if (d.ok) {
+        ok++;
+        if (d.slot >= 0) {
+          bound++;
+          curSlots[d.slot] = d.id;
+          if (mode === "auto") {
+            let k = -1;
+            for (let j = d.slot + 1; j < 9; j++) if (!curSlots[j]) { k = j; break; }
+            nextSlot = k;
+          } else {
+            nextSlot = d.slot + 1 < 9 ? d.slot + 1 : -1;
+          }
+        }
+      } else { fail++; toast(f.name + "：" + (d.error || "失败"), true); }
     } catch (e) {
       fail++;
       toast(f.name + "：" + e.message, true);
@@ -174,7 +232,8 @@ async function uploadFiles(files) {
   $("#prog").style.width = "100%";
   setTimeout(() => { $("#prog").style.width = "0"; }, 400);
   $("#pick").disabled = false;
-  if (ok) toast("已上传 " + ok + " 条" + (fail ? "，" + fail + " 条失败" : ""));
+  if (ok) toast("已上传 " + ok + " 条" + (bound ? " · 已绑定 " + bound + " 格" : "")
+                + (fail ? "，" + fail + " 条失败" : ""));
   loadList();
 }
 

@@ -55,21 +55,37 @@ public class SoundLib {
         }
     }
 
+    /** 一套九格方案：可保存多套（如「日常 / 停车场 / 高速」）一键切换 */
+    public static class Profile {
+        public String id;
+        public String name;
+        public String[] slots = new String[SLOTS];
+    }
+
     private final File dir;
     private final SharedPreferences sp;
     private final List<Sound> list = new ArrayList<Sound>();
-    private final String[] slots = new String[SLOTS];
+    private final List<Profile> profiles = new ArrayList<Profile>();
+    private String activeId = "default";
     private int seq = 0;
 
     public SoundLib(Context c) {
         dir = new File(c.getFilesDir(), "lib");
         if (!dir.exists()) dir.mkdirs();
         sp = c.getSharedPreferences("slots", Context.MODE_PRIVATE);
-        for (int i = 0; i < SLOTS; i++) {
-            String v = sp.getString("slot" + i, "");
-            slots[i] = (v == null || v.length() == 0) ? null : v;
-        }
+        loadProfiles();
         load();
+    }
+
+    private Profile active() {
+        for (Profile p : profiles) if (p.id.equals(activeId)) return p;
+        if (profiles.isEmpty()) {
+            Profile p = new Profile();
+            p.id = "default"; p.name = "默认方案";
+            profiles.add(p);
+        }
+        activeId = profiles.get(0).id;
+        return profiles.get(0);
     }
 
     // ================================================================
@@ -85,7 +101,7 @@ public class SoundLib {
     }
 
     public synchronized String slotOf(int i) {
-        return (i < 0 || i >= SLOTS) ? null : slots[i];
+        return (i < 0 || i >= SLOTS) ? null : active().slots[i];
     }
 
     /** 槽位对应的音效；槽位空着或音效已被删除都返回 null */
@@ -95,8 +111,9 @@ public class SoundLib {
 
     /** 第一个非空槽位的音效，悬浮球「没选就播一个」时用 */
     public synchronized Sound firstBound() {
+        String[] cur = active().slots;
         for (int i = 0; i < SLOTS; i++) {
-            Sound s = byId(slots[i]);
+            Sound s = byId(cur[i]);
             if (s != null) return s;
         }
         return null;
@@ -112,7 +129,7 @@ public class SoundLib {
 
     public synchronized JSONArray slotsJson() {
         JSONArray a = new JSONArray();
-        for (int i = 0; i < SLOTS; i++) a.put(byId(slots[i]) == null ? JSONObject.NULL : slots[i]);
+        for (int i = 0; i < SLOTS; i++) a.put(byId(slotOf(i)) == null ? JSONObject.NULL : slotOf(i));
         return a;
     }
 
@@ -120,12 +137,85 @@ public class SoundLib {
     // 写
     // ================================================================
 
-    /** 绑定槽位。id 为 null 或空 = 清空该格 */
+    /** 绑定当前方案的槽位。id 为 null 或空 = 清空该格 */
     public synchronized boolean bind(int index, String id) {
         if (index < 0 || index >= SLOTS) return false;
         if (id != null && byId(id) == null) return false;
-        slots[index] = id;
-        sp.edit().putString("slot" + index, id == null ? "" : id).apply();
+        active().slots[index] = id;
+        mirrorActiveSlots();
+        saveProfiles();
+        return true;
+    }
+
+    // ================================================================
+    // 多套方案（一键切换九格绑定，音效库本体共用）
+    // ================================================================
+
+    public synchronized JSONArray profilesJson() {
+        JSONArray a = new JSONArray();
+        for (Profile p : profiles) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", p.id);
+                o.put("name", p.name);
+                o.put("active", p.id.equals(activeId));
+                JSONArray sl = new JSONArray();
+                for (int i = 0; i < SLOTS; i++) sl.put(byId(p.slots[i]) == null ? JSONObject.NULL : p.slots[i]);
+                o.put("slots", sl);
+                a.put(o);
+            } catch (Exception ignore) { }
+        }
+        return a;
+    }
+
+    public synchronized String activeProfileId() { return active().id; }
+
+    public synchronized boolean useProfile(String id) {
+        for (Profile p : profiles) {
+            if (p.id.equals(id)) {
+                activeId = id;
+                mirrorActiveSlots();
+                sp.edit().putString("active_profile", activeId).apply();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 把当前九格另存为新方案并立即切过去 */
+    public synchronized Profile saveProfileAs(String name) {
+        Profile p = new Profile();
+        p.id = "p" + System.currentTimeMillis() + "_" + (seq++);
+        p.name = cleanProfileName(name);
+        System.arraycopy(active().slots, 0, p.slots, 0, SLOTS);
+        profiles.add(p);
+        activeId = p.id;
+        saveProfiles();
+        mirrorActiveSlots();
+        sp.edit().putString("active_profile", activeId).apply();
+        return p;
+    }
+
+    public synchronized boolean renameProfile(String id, String name) {
+        for (Profile p : profiles) {
+            if (p.id.equals(id)) { p.name = cleanProfileName(name); saveProfiles(); return true; }
+        }
+        return false;
+    }
+
+    /** 删除方案；至少保留一套，且不允许删当前激活的唯一方案 */
+    public synchronized boolean deleteProfile(String id) {
+        if (profiles.size() <= 1) return false;
+        Profile target = null;
+        for (Profile p : profiles) if (p.id.equals(id)) { target = p; break; }
+        if (target == null) return false;
+        profiles.remove(target);
+        if (activeId.equals(id)) {
+            activeId = profiles.get(0).id;
+            mirrorActiveSlots();
+            sp.edit().putString("active_profile", activeId).apply();
+        }
+        saveProfiles();
         return true;
     }
 
@@ -173,12 +263,13 @@ public class SoundLib {
         Sound s = byId(id);
         if (s == null) return false;
         list.remove(s);
-        for (int i = 0; i < SLOTS; i++) {
-            if (id.equals(slots[i])) {
-                slots[i] = null;
-                sp.edit().putString("slot" + i, "").apply();
+        for (Profile p : profiles) {
+            for (int i = 0; i < SLOTS; i++) {
+                if (id.equals(p.slots[i])) p.slots[i] = null;
             }
         }
+        mirrorActiveSlots();
+        saveProfiles();
         new File(dir, id + ".pcm").delete();
         saveIndex();
         return true;
@@ -217,6 +308,85 @@ public class SoundLib {
         File f = new File(dir, id + ".pcm");
         FileOutputStream fo = new FileOutputStream(f);
         try { fo.write(pcm); } finally { fo.close(); }
+    }
+
+    private static String cleanProfileName(String raw) {
+        String n = raw == null ? "" : raw.replaceAll("[\\r\\n\\t]", " ").trim();
+        if (n.length() == 0) n = "新方案";
+        if (n.length() > 12) n = n.substring(0, 12);
+        return n;
+    }
+
+    /** 兼容旧版：把当前生效方案的九格镜像写回 slot0..8 */
+    private void mirrorActiveSlots() {
+        String[] cur = active().slots;
+        SharedPreferences.Editor e = sp.edit();
+        for (int i = 0; i < SLOTS; i++) e.putString("slot" + i, cur[i] == null ? "" : cur[i]);
+        e.apply();
+    }
+
+    private void loadProfiles() {
+        String raw = sp.getString("profiles", "");
+        if (raw != null && raw.length() > 0) {
+            try {
+                JSONArray a = new JSONArray(raw);
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o == null) continue;
+                    Profile p = new Profile();
+                    p.id = o.optString("id", "");
+                    if (p.id.length() == 0) continue;
+                    p.name = cleanProfileName(o.optString("name", "方案"));
+                    JSONArray sl = o.optJSONArray("slots");
+                    if (sl != null) {
+                        for (int k = 0; k < SLOTS && k < sl.length(); k++) {
+                            String v = sl.optString(k, "");
+                            p.slots[k] = (v == null || v.length() == 0) ? null : v;
+                        }
+                    }
+                    profiles.add(p);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "解析方案失败: " + e);
+                profiles.clear();
+            }
+        }
+        if (profiles.isEmpty()) {
+            /* 老版本迁移：slot0..8 变成「默认方案」，老用户绑定不丢 */
+            Profile p = new Profile();
+            p.id = "default";
+            p.name = "默认方案";
+            for (int i = 0; i < SLOTS; i++) {
+                String v = sp.getString("slot" + i, "");
+                p.slots[i] = (v == null || v.length() == 0) ? null : v;
+            }
+            profiles.add(p);
+            activeId = "default";
+            saveProfiles();
+        } else {
+            String aid = sp.getString("active_profile", "");
+            boolean found = false;
+            for (Profile p : profiles) if (p.id.equals(aid)) { found = true; break; }
+            activeId = found ? aid : profiles.get(0).id;
+        }
+    }
+
+    private void saveProfiles() {
+        try {
+            JSONArray a = new JSONArray();
+            for (Profile p : profiles) {
+                JSONObject o = new JSONObject();
+                o.put("id", p.id);
+                o.put("name", p.name);
+                JSONArray sl = new JSONArray();
+                for (int i = 0; i < SLOTS; i++) sl.put(p.slots[i] == null ? "" : p.slots[i]);
+                o.put("slots", sl);
+                a.put(o);
+            }
+            sp.edit().putString("profiles", a.toString()).apply();
+        } catch (Exception e) {
+            Log.w(TAG, "保存方案失败: " + e);
+        }
     }
 
     private void saveIndex() {

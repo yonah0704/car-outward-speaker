@@ -156,19 +156,31 @@ public class UploadServer {
             JSONObject o = new JSONObject();
             o.put("ok", true);
             o.put("items", a);
+            o.put("slots", lib.slotsJson());
+            o.put("profiles", lib.profilesJson());
             send(out, 200, "application/json; charset=utf-8", o.toString().getBytes("UTF-8"));
             return;
         }
         if (path.equals("/up") && "POST".equals(method)) {
             byte[] body = readBody(in, contentLength);
             String name = param(query, "name");
+            String slotParam = param(query, "slot");
             try {
                 SoundLib.Sound snd = lib.add(name, body);
+                /* 上传一步到位：name/slot 指定时直接绑定到当前方案的对应格 */
+                int bound = -1;
+                if (slotParam != null && slotParam.length() > 0) {
+                    try {
+                        int idx = Integer.parseInt(slotParam);
+                        if (lib.bind(idx, snd.id)) bound = idx;
+                    } catch (Exception ignore) { }
+                }
                 JSONObject o = new JSONObject();
                 o.put("ok", true);
                 o.put("id", snd.id);
                 o.put("name", snd.name);
                 o.put("duration", Math.round(snd.dur * 100) / 100.0);
+                o.put("slot", bound);
                 send(out, 200, "application/json; charset=utf-8", o.toString().getBytes("UTF-8"));
             } catch (Exception e) {
                 JSONObject o = new JSONObject();

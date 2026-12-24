@@ -41,6 +41,7 @@ public final class PedalProbe {
 
     /** 主线程调用：发起绑定；读取结果由子线程等回调后打日志 */
     public void start() {
+        bindDirect();
         Log.w(TAG, "开始绑定 Car service…");
         try {
             Class<?> carCls = Class.forName("android.car.Car");
@@ -81,6 +82,119 @@ public final class PedalProbe {
             }, "pedal-read").start();
         } catch (Throwable t) {
             Log.w(TAG, "start 异常 " + t, t);
+        }
+    }
+
+    /** 直连系统 CarService（绕开 Car.createCar 的封装）：dumpsys 显示其 action=android.car.ICar */
+    private void bindDirect() {
+        try {
+            android.content.Intent i = new android.content.Intent("android.car.ICar");
+            i.setPackage("com.android.car");
+            boolean ok = ctx.bindService(i, new ServiceConnection() {
+                @Override public void onServiceConnected(ComponentName name, IBinder service) {
+                    String desc = "?";
+                    try { desc = service.getInterfaceDescriptor(); } catch (Throwable ignored) { }
+                    Log.w(TAG, "直连 onServiceConnected " + name + " descriptor=" + desc);
+                    Log.w(TAG, "直连 ICar 已拿到，探测 getCarService 事务码");
+                    probeICar(service);
+                }
+                @Override public void onServiceDisconnected(ComponentName name) {
+                    Log.w(TAG, "直连 onServiceDisconnected " + name);
+                }
+            }, Context.BIND_AUTO_CREATE);
+            Log.w(TAG, "直连 bindService 返回 " + ok);
+        } catch (Throwable t) {
+            Log.w(TAG, "直连 bind 异常 " + t);
+        }
+    }
+
+    /** 只读探测：ICar.getCarService("property") 的事务码，再探 ICarProperty.getProperty */
+    private void probeICar(android.os.IBinder car) {
+        for (int code = 1; code <= 12; code++) {
+            android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+            try {
+                d.writeInterfaceToken("android.car.ICar");
+                d.writeString("property");
+                car.transact(code, d, r, 0);
+                r.readException();
+                android.os.IBinder prop = r.readStrongBinder();
+                String desc = prop == null ? "null" : prop.getInterfaceDescriptor();
+                Log.w(TAG, "ICar code=" + code + " -> " + desc);
+                if (prop != null && desc != null && desc.contains("ICarProperty")) {
+                    probeAidl(prop);
+                    return;
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "ICar code=" + code + " err=" + t.getClass().getSimpleName()
+                        + " " + String.valueOf(t.getMessage()));
+            } finally { d.recycle(); r.recycle(); }
+        }
+    }
+
+    /** 用系统自带的 ICarProperty.Stub.asInterface 走官方 AIDL 拆包，避免手工猜 Parcel */
+    private void probeAidl(android.os.IBinder prop) {
+        try {
+            Class<?> stub = Class.forName("android.car.hardware.property.ICarProperty$Stub");
+            Object iface = stub.getMethod("asInterface", android.os.IBinder.class).invoke(null, prop);
+            Log.w(TAG, "AIDL asInterface=" + (iface == null ? "null" : iface.getClass().getName()));
+            Method get = iface.getClass().getMethod("getProperty", int.class, int.class);
+            int[] props = {PROP_SPEED, PROP_GEAR, PROP_ACCEL, PROP_RPM};
+            String[] names = {"SPEED", "GEAR", "ACCEL", "RPM"};
+            for (int p = 0; p < props.length; p++) {
+                try {
+                    Object val = get.invoke(iface, props[p], 0);
+                    if (val == null) { Log.w(TAG, "AIDL PROP " + names[p] + "=null"); continue; }
+                    Class<?> c = val.getClass();
+                    Object v = c.getMethod("getValue").invoke(val);
+                    int st = (Integer) c.getMethod("getStatus").invoke(val);
+                    Object ts = c.getMethod("getTimestamp").invoke(val);
+                    Log.w(TAG, "AIDL PROP " + names[p] + " value=" + v + " status=" + st + " ts=" + ts);
+                } catch (Throwable t) {
+                    Log.w(TAG, "AIDL PROP " + names[p] + " err="
+                            + (t.getCause() != null ? t.getCause() : t));
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "AIDL 建立失败 " + t);
+        }
+    }
+
+    /** ICarProperty code=4 = getProperty(int,int) → CarPropertyValue（用官方 CREATOR 解析） */
+    private void probeProp(android.os.IBinder prop) {
+        int[] props = {PROP_SPEED, PROP_GEAR, PROP_ACCEL, PROP_RPM};
+        String[] names = {"SPEED", "GEAR", "ACCEL", "RPM"};
+        for (int p = 0; p < props.length; p++) {
+            android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+            try {
+                d.writeInterfaceToken("android.car.hardware.property.ICarProperty");
+                d.writeInt(props[p]);
+                d.writeInt(0);
+                prop.transact(4, d, r, 0);
+                r.readException();
+                if (p == 0) {
+                    StringBuilder raw = new StringBuilder("PROP SPEED RAW:");
+                    int rp = r.dataPosition();
+                    for (int i = 0; i < 16 && r.dataAvail() >= 4; i++) {
+                        int v = r.readInt();
+                        raw.append(' ').append(i).append('=').append(v)
+                           .append('/').append(String.format(java.util.Locale.US, "%.2f", Float.intBitsToFloat(v)));
+                    }
+                    r.setDataPosition(rp);
+                    try { raw.append(" str=").append(r.readString()); } catch (Throwable ignored) {}
+                    Log.w(TAG, raw.toString());
+                }
+                Class<?> c = Class.forName("android.car.hardware.CarPropertyValue");
+                Object creator = c.getField("CREATOR").get(null);
+                Object val = creator.getClass().getMethod("createFromParcel",
+                        android.os.Parcel.class).invoke(creator, r);
+                Object v = c.getMethod("getValue").invoke(val);
+                int st = (Integer) c.getMethod("getStatus").invoke(val);
+                Log.w(TAG, "PROP " + names[p] + " value=" + v + " ("
+                        + (v == null ? "null" : v.getClass().getSimpleName()) + ") status=" + st);
+            } catch (Throwable t) {
+                Log.w(TAG, "PROP " + names[p] + " err="
+                        + (t.getCause() != null ? t.getCause() : t));
+            } finally { d.recycle(); r.recycle(); }
         }
     }
 

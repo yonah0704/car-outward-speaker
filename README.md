@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
 [![Tests](https://img.shields.io/badge/tests-249%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.2.21-blue)](#手动检查更新)
+[![Version](https://img.shields.io/badge/version-v1.2.23-blue)](#手动检查更新)
 
 </div>
 
@@ -113,7 +113,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.2.21.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.23.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -178,6 +178,16 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### v1.2.23
+- **可选语音增强（默认关）**：新增「风噪抑制」（跨片 OLA 短时谱减）与「虚拟低音」（100–200Hz 谐波搬到 200–400Hz，不抬高易自激的低频），页面可随时 A/B 切换；已定稿的 `AGC_MAX=3` / 门 / AEC / 音量基线逐字节不变，实车 `loop2` 连续说话闭环无发散。
+- **多套九格音效方案**：「音效管理」顶部可「另存当前」为多套方案并一键切换、长按改名或留空删除；老版本 `slot0..8` 自动迁移成「默认方案」，绑定不丢。
+- **手机上传一步到位**：扫码上传页新增「自动依次填入空格子 / 指定格」，传完即自动转成 8k/16bit/mono 并绑定，无需回主界面逐格点选；也可保持「仅入库」。
+- **车速/档位只读接入**：直连车机 `ICarProperty` AIDL 订阅 SPEED/GEAR，仅作状态回报与后续功能数据源，不干预任何音频增益。
+
+### v1.2.22
+- **方向盘语音键不再需要停用 Carlink**：从车厂 `HardKeyService` 反汇编出 `code=1` 可吞键的 `registerDefaultKeyListener` + `code=6` 全量 `ISceneKeyListener`，双通道闭环：短按放行原车语音助手、长按起喊并吞键（车手互联不弹）、松手结束；短按唤起原车语音助手抢占通道后，按下时自动重注册夺回。全程零 ADB、重启免授权。
+- 修正 `ISceneKeyListener` 回调包比 `IHardKeyListener` 多一个场景字符串的 Parcel 布局差异；离线自检 249 项全过。
 
 ### v1.2.21
 - **修复在线更新「勾了授权没下文」**：下载完无安装未知应用权限时，改为拉透明桥接 Activity，用 `startActivityForResult` 打开授权页；用户勾选返回后立即续拉安装器，不再依赖回 App 或点通知。实车验证全程通。

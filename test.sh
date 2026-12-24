@@ -13,6 +13,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
     "$ROOT/src/com/car/talk/QnxClient.java" \
     "$ROOT/src/com/car/talk/WavUtil.java" \
     "$ROOT/src/com/car/talk/StreamDsp.java" \
+    "$ROOT/src/com/car/talk/StreamEnhancer.java" \
     "$ROOT/src/com/car/talk/EchoCancel.java" \
     "$ROOT/src/com/car/talk/LiveTalk.java" \
     "$ROOT/src/com/car/talk/QrCode.java" \

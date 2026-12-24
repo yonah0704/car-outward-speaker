@@ -1,5 +1,5 @@
 {
-  "version": "1.2.21",
-  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.21/cartalk-v1.2.21.apk",
-  "notes": "v1.2.21：修复在线更新勾选安装权限后不续装（透明桥接 Activity 自动续拉），装完自动清理残余 APK（广播+冷启动双保险，未安装不删）；不碰音效库。v1.2.20 资产是修复前旧构建，请直接用本版。离线自检 249 项全过。"
+  "version": "1.2.23",
+  "apk_url": "https://github.com/yonah0704/car-outward-speaker/releases/download/v1.2.23/cartalk-v1.2.23.apk",
+  "notes": "v1.2.23：语音键双通道吞键闭环不再需要停用 Carlink（1.2.22）；新增默认关闭的风噪抑制/虚拟低音、多套九格音效方案、手机上传一步到位自动绑定、车速档位只读接入。离线自检 249 项全过，实车验证通过。"
 }

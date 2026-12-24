@@ -257,6 +257,16 @@ public class StreamDsp {
     private double ecInLast = 0, ecOutLast = 0;
     private int ecNLast = 1;
 
+    /**
+     * 流式风噪抑制（跨片谱减）与虚拟低音（100~200Hz → 200~400Hz）。
+     * 默认关闭：保持 2026-11-29 实车定稿的 AGC_MAX=3 / 门 / AEC 闭环逐字节不变；
+     * 页面开关打开后由 StreamEnhancer 按分片流式处理，可在车上直接 A/B 对比。
+     */
+    public static volatile boolean NR_ON = false;
+    public static volatile boolean VB_ON = false;
+    private final StreamEnhancer.NoiseReducer nr = new StreamEnhancer.NoiseReducer();
+    private final StreamEnhancer.VirtualBass vb;
+
     /** 上一片「输入被 AEC 减掉了多少 dB」。0 表示基本没起作用 */
     public double ecSuppress() { return ecSuppress; }
     /** FIR 主抽头（可负）。诊断「权重有没有被压死」用 */
@@ -476,6 +486,7 @@ public class StreamDsp {
 
     public StreamDsp(int sampleRate) {
         this.sampleRate = sampleRate;
+        vb = new StreamEnhancer.VirtualBass(sampleRate);
         frameLen = Math.max(1, sampleRate / 50);   // 20ms
         fadeLen = Math.max(1, sampleRate * 25 / 1000);   // 25ms 片级淡入淡出
         hp = hpCoef(sampleRate, HP_FC);
@@ -508,6 +519,33 @@ public class StreamDsp {
         }
     }
 
+    /**
+     * 单抽头逐样本 NLMS 回声抵消（抽成方法供「有无前端增强」两条路径共用）。
+     * ecG 允许为负（声学路径可能反相），学习无条件进行，只有「确实变小」才
+     * 作为输出安全网采用。详见证系注释与 2026-11-29 实车 loop2 定稿记录。
+     */
+    private double aecStep(int s, int w, double lo, double hi) {
+        double hit = s;
+        if (AEC_ON && ecDelay > 0 && w >= ecDelay) {
+            double ref = ecY[(w - ecDelay) & EC_MASK];
+            double err = s - ecG * ref;
+            double r2 = ref * ref;
+            if (r2 > 1.0 && (Math.abs(s) > 100 || Math.abs(ref) > 100)) {
+                ecG += EC_MU * err * ref / (r2 + 4.0e3);
+                ecG *= 0.99999;                       // 极慢泄漏，防长时间漂移
+                if (ecG > hi) ecG = hi;               // 片级变化限幅，防符号翻转
+                if (ecG < lo) ecG = lo;
+                if (ecG > EC_GMAX) ecG = EC_GMAX;
+                if (ecG < -EC_GMAX) ecG = -EC_GMAX;
+            }
+            if (Math.abs(err) < Math.abs(s)) hit = err;
+        }
+        ecInSum += (double) s * s;
+        ecOutSum += hit * hit;
+        ecX[w & EC_MASK] = (float) s;
+        return hit;
+    }
+
     /** 处理一个 PCM16 单声道分片，返回同长度的 PCM16 */
     public byte[] process(byte[] pcm) {
         int n = pcm.length / 2;
@@ -518,48 +556,33 @@ public class StreamDsp {
            实车 loop2 里 g 曾被多频点激发音的自相关旁瓣从 -0.10 一路带到
            +0.35（上限），抵消变成造声。限制单片变化幅度，让权重只能慢收敛。 */
         final double ecGLo = ecG - 0.06, ecGHi = ecG + 0.06;
+        final int w0 = ecW;
+        ecLastActive = AEC_ON && ecDelay > 0 && w0 >= ecDelay;
 
-        /* 单抽头逐样本 NLMS 直接在下面的样本循环里推进。
-           试过 8 抽头块 NLMS：低通参考高度相关时 8 个抽头会集体漂移（整片
-           误差反而涨到输入的 5.9 倍），双讲还会把主抽头符号带反。单抽头
-           只有「一个延迟 + 一个增益」，逐样本 8k 次更新几十毫秒就收敛，
-           是实车验证过能减 20dB 的那一版，只把三处硬伤修掉即可。 */
-        ecLastActive = AEC_ON && ecDelay > 0 && ecW >= ecDelay;
+        /* 可选前端增强：先 AEC 出干净的麦克风信号，再按开关做流式谱减 /
+           虚拟低音。两开关都关时 pre==null，下面走原路径逐字节一致。 */
+        boolean useNr = NR_ON && n >= 256 && (n % 128 == 0);
+        boolean useVb = VB_ON;
+        double[] pre = (useNr || useVb) ? new double[n] : null;
+        if (pre != null) {
+            for (int i = 0; i < n; i++) {
+                int s = (pcm[i * 2] & 0xFF) | ((pcm[i * 2 + 1] & 0xFF) << 8);
+                if (s >= 0x8000) s -= 0x10000;
+                pre[i] = aecStep(s, w0 + i, ecGLo, ecGHi);
+            }
+            if (useNr) nr.process(pre, n);
+        }
+        double[] bass = useVb ? vb.harmonics(pre, n) : null;
 
         for (int i = 0; i < n; i++) {
-            int s = (pcm[i * 2] & 0xFF) | ((pcm[i * 2 + 1] & 0xFF) << 8);
-            if (s >= 0x8000) s -= 0x10000;
-
-            /* 0. 参考信号回声抵消：从输入里减掉「D 毫秒前我们自己送出去的声音」。
-               必须在滤波和 AGC 之前 —— 减完再走 EQ/门/AGC，后面的增益就不会
-               再把回声放大一圈。
-               与旧版的关键差别（2026-11-29 实车 loop2 抓到的两个硬伤）：
-                 · ecG **允许为负**：声学路径反相时实测 rho=-0.45、g=-0.05，
-                   旧代码 `ecG<0 就置 0` 让权重永远学不出来。
-                 · 「变小才采用」只作**输出安全网**，不再当学习前提。
-                   双讲时 |x-g·y| 常大于 |x|，旧版因此走 else 分支把 ecG
-                   一路 *0.97 压到 0 —— 实车 logcat 全程 sup=0.0dB。
-                   学习无条件进行：梯度里人声与 D 毫秒前的参考不相关、期望为 0，
-                   只有回声项 h·y 在推动权重，逐样本 8k 次平均足够抗住双讲方差。 */
-            double hit = s;
-            if (AEC_ON && ecDelay > 0 && ecW >= ecDelay) {
-                double ref = ecY[(ecW - ecDelay) & EC_MASK];
-                double err = s - ecG * ref;
-                double r2 = ref * ref;
-                if (r2 > 1.0 && (Math.abs(s) > 100 || Math.abs(ref) > 100)) {
-                    ecG += EC_MU * err * ref / (r2 + 4.0e3);
-                    ecG *= 0.99999;                       // 极慢泄漏，防长时间漂移
-                    if (ecG > ecGHi) ecG = ecGHi;         // 片级变化限幅，防符号翻转
-                    if (ecG < ecGLo) ecG = ecGLo;
-                    if (ecG > EC_GMAX) ecG = EC_GMAX;
-                    if (ecG < -EC_GMAX) ecG = -EC_GMAX;
-                }
-                /* 输出安全网：只有确实变小才采用，绝不凭空造出更响的假声 */
-                if (Math.abs(err) < Math.abs(s)) hit = err;
+            double hit;
+            if (pre != null) {
+                hit = pre[i];
+            } else {
+                int s = (pcm[i * 2] & 0xFF) | ((pcm[i * 2 + 1] & 0xFF) << 8);
+                if (s >= 0x8000) s -= 0x10000;
+                hit = aecStep(s, w0 + i, ecGLo, ecGHi);
             }
-            ecInSum += (double) s * s;
-            ecOutSum += hit * hit;
-            ecX[ecW & EC_MASK] = (float) s;
 
             // 1+2. 带通（两级高通切掉自激频段 + 临界区浅坑 + 中频加厚 + 临场峰 + 低通）
             double v = biquad(hit, hp, hz);
@@ -568,6 +591,8 @@ public class StreamDsp {
             v = biquad(v, body, bz);
             v = biquad(v, pres, prz);
             v = biquad(v, lp, lz);
+            /* 虚拟低音只补 200~400Hz 谐波，不抬高耦合最强的 100~200Hz */
+            if (bass != null) v += bass[i];
 
             // 3. 分帧 RMS AGC：必须用「放大前」的信号估计能量。
             // 若用放大后的 a 来算 RMS，增益会自我参照并来回振荡（泵浦效应）。
@@ -683,9 +708,9 @@ public class StreamDsp {
 
             /* 记录「真正送出去的声音」，供 D 秒后的回声抵消当参考。
                注意存的是限幅后的最终值 —— 车外喇叭播的就是它。 */
-            ecY[ecW & EC_MASK] = (float) iv;
-            ecW++;
+            ecY[(w0 + i) & EC_MASK] = (float) iv;
         }
+        ecW = w0 + n;
         ecSuppress = 10 * Math.log10((ecInSum + 1) / (ecOutSum + 1));
         ecInLast = ecInSum;
         ecOutLast = ecOutSum;

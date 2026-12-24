@@ -777,25 +777,27 @@ check(/id="chSheet"/.test(html)
       && /chDiagText/.test(html),
       "车外通道面板：显示屏幕/视口/DPR/UA，可一键探测并把可用地址保存为当前通道");
 
-/* ---- 2026-12-08 Binder 直连松手：彻底摆脱 ADB（重启/授权/60秒死结） ---- */
+/* ---- 2026-12-24 Binder 双通道吞键：摆脱 ADB，也不再需要停用 Carlink ---- */
 check(/com\.gwm\.app\.systemservices/.test(binderMon)
       && /com\.gwm\.app\.hardkey\.server\.HardKeyService/.test(binderMon)
-      && /com\.gwm\.app\.hardkey\.IHardKeyService/.test(binderMon)
-      && /REG_CODE = 6/.test(binderMon),
-      "Binder 直连绑车厂 HardKeyService：exported=true 无 permission，code=6 是实测唯一回调入口");
-check(/keyCode == 1005 && action == 3/.test(binderMon)
+      && /REG_CODE_DEFAULT = 1/.test(binderMon)
+      && /REG_CODE_SCENE = 6/.test(binderMon)
+      && /DEFAULT_DESCRIPTOR = "com\.gwm\.app\.hardkey\.IHardKeyListener"/.test(binderMon),
+      "Binder 直连绑车厂 HardKeyService：code=1 可吞键 + code=6 并行回调");
+check(/parseEvent/.test(binderMon)
       && /VrKeyReceiver\.onKeyUp\(\)/.test(binderMon)
       && /reply\.writeInt\(0\)/.test(binderMon)
       && /ISceneKeyListener/.test(binderMon),
-      "解析 Parcel 的 [1,action,keyCode,0,repeat]：语音键 action=3 收尾，一律放行不吞键（ISceneKeyListener 返回值非吞键语义）");
-check(!/swallow/.test(binderMon)
-      && !/VrKeyReceiver\.startTalk/.test(binderMon)
-      && !/pressFired/.test(binderMon),
-      "不吞键、不接管起喊：实测写 1 挡不住 Carlink，回退为广播起喊 + Binder 只收尾");
-check(!/忽略 PUI_EVENT 广播/.test(vrKey)
-      && !/Binder 直连接管语音键/.test(vrKey)
+      "解析 Parcel 的 [1,action,keyCode,0,repeat]：scene 通道 action=3 收尾且一律放行");
+check(/reclaimDefault/.test(binderMon)
+      && /VrKeyReceiver\.startFromBinder/.test(binderMon)
+      && /reply\.writeInt\(eat \? 1 : 0\)/.test(binderMon)
+      && /action == 0 \|\| action == 1/.test(binderMon),
+      "code=1 吞长按不吞短按：按下时重新注册夺回 default listener，长按起喊并吞键挡住 Carlink");
+check(/lastBinderStartMs/.test(vrKey)
+      && /static void startFromBinder\(Context ctx\)/.test(vrKey)
       && /private static void startTalk\(Context ctx\)/.test(vrKey),
-      "起喊仍走系统广播 vr://long_press（短按不发广播天然隔离），Carlink 由一键停用保证不抢长按");
+      "Binder 长按起喊 + 广播兼容去重，老车机仍走 vr://long_press");
 check(/MAIN\.post/.test(binderMon)
       && /myGen != gen/.test(binderMon)
       && /READY_TIMEOUT_MS = 1500/.test(binderMon)

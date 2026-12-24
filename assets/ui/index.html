@@ -401,6 +401,18 @@
                  border:1px solid var(--line);background:rgba(8,20,24,.6);color:var(--muted);
                  font:inherit;font-size:var(--fs-m);line-height:1}
   .sheet-head .x:hover{color:var(--text);border-color:var(--accent-dim)}
+  /* 九格方案切换条：Chromium 66 无 flex gap，按钮间距用 margin */
+  .profbar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
+           padding:10px 18px;flex:none;border-bottom:1px solid var(--line-soft)}
+  .profbar .ttl{font-size:var(--fs-s);color:var(--muted);white-space:nowrap}
+  .profs{display:flex;flex-wrap:wrap;align-items:center}
+  .profs .pbtn{font:inherit;font-size:var(--fs-s);padding:5px 12px;border-radius:999px;cursor:pointer;
+               margin:0 8px 6px 0;border:1px solid var(--line);background:rgba(8,20,24,.6);color:var(--muted)}
+  .profs .pbtn.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.16);color:var(--accent)}
+  .profedit{display:flex;align-items:center;gap:10px;padding:8px 18px;flex:none;
+            border-bottom:1px solid var(--line-soft)}
+  .profedit input{flex:1;min-width:0;font:inherit;font-size:var(--fs-s);padding:6px 10px;border-radius:8px;
+                  border:1px solid var(--line);background:rgba(8,20,24,.7);color:var(--text)}
   .sheet-body{padding:16px 18px;overflow:auto;display:grid;gap:14px;
               grid-template-columns:300px minmax(0,1fr);align-items:start}
   .sheet-body.single{grid-template-columns:minmax(0,1fr)}
@@ -555,6 +567,12 @@
     .sheet-head .x{width:4.5vh;width:clamp(30px,4.5vh,56px);height:4.5vh;height:clamp(30px,4.5vh,56px);
                    border-radius:1.2vh;border-radius:clamp(9px,1.2vh,15px);
                    font-size:var(--fs-m);}
+    .profbar{padding:1.1vh;padding:clamp(8px,1.1vh,16px) clamp(18px,2.4vh,36px);
+             gap:1.2vh;gap:clamp(8px,1.2vh,16px)}
+    .profs .pbtn{font-size:var(--fs-s);padding:.6vh 1.6vh;
+                 padding:clamp(4px,.6vh,9px) clamp(10px,1.6vh,22px);margin:0 1vh .6vh 0}
+    .profedit{padding:1vh;padding:clamp(7px,1vh,15px) clamp(18px,2.4vh,36px);gap:1vh}
+    .profedit input{font-size:var(--fs-s);padding:.7vh 1.3vh}
     .sheet-body{padding:2vh;padding:clamp(16px,2vh,30px) clamp(18px,2.4vh,36px);
                 gap:1.7vh;gap:clamp(14px,1.7vh,26px);
                 grid-template-columns:minmax(240px,27%) minmax(0,1fr)}
@@ -937,6 +955,15 @@
             <div data-page-node-id="05dkUboBs9h8T8ZTPYvqi4" class="txt"><strong data-page-node-id="cXmUA4V4JjRqtXdNU78DP7">喊话音效</strong><small data-page-node-id="V5sIDggsqxqIbuMgYm8bAM">关闭后所有喊话入口失效</small></div>
             <div data-page-node-id="QfesvnJqZXZ8qsYDRi46X7" aria-checked="true" class="toggle on" id="masterToggle" role="switch" tabindex="0"></div>
           </div>
+          <!-- 语音增强选件：默认关闭以保住已定稿闭环基线，可按路况现场 A/B 切换 -->
+          <div class="ballswitch" style="margin-top:8px">
+            <div class="txt"><strong>风噪抑制</strong><small>稳态噪声谱减 · 默认关</small></div>
+            <div class="toggle" id="nrToggle" role="switch" tabindex="0" aria-checked="false"></div>
+          </div>
+          <div class="ballswitch" style="margin-top:8px">
+            <div class="txt"><strong>虚拟低音</strong><small>低频厚度补偿 · 默认关</small></div>
+            <div class="toggle" id="vbToggle" role="switch" tabindex="0" aria-checked="false"></div>
+          </div>
         </section>
 
         <section data-page-node-id="PS8dvcmKSFcKIlJQR1YcpX" class="card card-ball">
@@ -987,7 +1014,7 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.2.21</span>
+            <span class="v" id="verText">1.2.23</span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
@@ -1022,6 +1049,16 @@
     <div class="sheet-head">
       <h3>音效管理</h3>
       <button class="x" data-close="libSheet" type="button">✕</button>
+    </div>
+    <div class="profbar">
+      <span class="ttl">九格方案</span>
+      <div class="profs" id="profList"></div>
+      <button class="head-act" id="profAdd" type="button">+ 另存当前</button>
+    </div>
+    <div class="profedit" id="profEdit" style="display:none">
+      <input id="profName" type="text" maxlength="12" placeholder="方案名（留空并确定=删除该方案）">
+      <button class="head-act" id="profOk" type="button">确定</button>
+      <button class="head-act" id="profCancel" type="button">取消</button>
     </div>
     <div class="sheet-body">
       <!-- 左：手机扫码上传 -->
@@ -1514,6 +1551,12 @@ function renderState(st) {
   if (sysCard) sysCard.classList.toggle("deny", ovDenied);
   $("#masterToggle").classList.toggle("on", st.enabled);
   $("#masterToggle").setAttribute("aria-checked", st.enabled);
+  const nrOn = !!st.nr, vbOn = !!st.vb;
+  $("#nrToggle").classList.toggle("on", nrOn);
+  $("#nrToggle").setAttribute("aria-checked", nrOn);
+  $("#vbToggle").classList.toggle("on", vbOn);
+  $("#vbToggle").setAttribute("aria-checked", vbOn);
+  renderProfiles(st);
   const cnt = $("#count"); if (cnt) cnt.textContent = st.trigger_count;
   const lmEl = $("#lastMode");
   if (lmEl) { const lm = st.last_mode;
@@ -2085,6 +2128,88 @@ $("#masterToggle").onclick = async () => {
   const on = !$("#masterToggle").classList.contains("on");
   await post("/api/toggle", { enabled: on });
   toast(on ? "喊话音效已开启" : "喊话音效已关闭");
+  refresh();
+};
+/* 语音增强 A/B 开关：只切选件，不改已定稿的 AGC/门/AEC 基线 */
+async function bindEnhToggle(id, key, label) {
+  $(id).onclick = async () => {
+    const on = !$(id).classList.contains("on");
+    const r = await post("/api/settings", { [key]: on });
+    if (!r.ok) { toast(r.error || "设置失败", true); return; }
+    toast(label + (on ? "已开启" : "已关闭"));
+    refresh();
+  };
+}
+bindEnhToggle("#nrToggle", "nr", "风噪抑制");
+bindEnhToggle("#vbToggle", "vb", "虚拟低音");
+
+/* ---------- 九格方案：点按切换 / 另存当前 / 长按改名或留空删除 ---------- */
+let profEdit = null;
+function escProf(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[c]));
+}
+function openProfEdit(mode, id, name) {
+  profEdit = { mode: mode, id: id };
+  $("#profName").value = name || "";
+  $("#profEdit").style.display = "flex";
+}
+let lastProfKey = "";
+function renderProfiles(st) {
+  const box = $("#profList");
+  if (!box) return;
+  const ps = st.profiles || [];
+  /* 只在方案真的变化时重建按钮，避免 4 秒一次的 state 轮询打断 600ms 长按 */
+  const key = JSON.stringify(ps.map(p => [p.id, p.name, p.active]));
+  if (key === lastProfKey) return;
+  lastProfKey = key;
+  box.innerHTML = ps.map(p =>
+    `<button type="button" class="pbtn${p.active ? " on" : ""}" data-pid="${escProf(p.id)}">${escProf(p.name)}</button>`
+  ).join("");
+  box.querySelectorAll("[data-pid]").forEach(b => {
+    const p = ps.find(x => x.id === b.dataset.pid) || {};
+    let timer = null, held = false;
+    b.onpointerdown = () => {
+      held = false;
+      timer = setTimeout(() => {
+        held = true;
+        openProfEdit("edit", p.id, p.name);
+      }, 600);
+    };
+    const clear = () => { if (timer) clearTimeout(timer); timer = null; };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = clear;
+    b.onclick = () => {
+      if (held) { held = false; return; }
+      post("/api/profile/use", { id: b.dataset.pid }).then(refresh);
+    };
+  });
+}
+$("#profAdd").onclick = () => {
+  const n = document.querySelectorAll("#profList .pbtn").length + 1;
+  openProfEdit("save", null, "方案 " + n);
+};
+$("#profCancel").onclick = () => {
+  $("#profEdit").style.display = "none";
+  profEdit = null;
+};
+$("#profOk").onclick = async () => {
+  const e = profEdit;
+  if (!e) return;
+  const name = $("#profName").value.trim();
+  let r;
+  if (e.mode === "save") {
+    r = await post("/api/profile/save", { name: name || "新方案" });
+    toast("已另存并切换到「" + (r.name || name) + "」");
+  } else if (!name) {
+    r = await post("/api/profile/delete", { id: e.id });
+    toast(r.ok ? "方案已删除" : "至少保留一套方案", !r.ok);
+  } else {
+    r = await post("/api/profile/rename", { id: e.id, name: name });
+    toast(r.ok ? "方案已改名" : "改名失败", !r.ok);
+  }
+  $("#profEdit").style.display = "none";
+  profEdit = null;
   refresh();
 };
 $("#ballToggle").onclick = async () => {
