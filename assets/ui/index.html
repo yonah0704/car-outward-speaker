@@ -180,45 +180,6 @@
   .tile.empty .plus{font-size:var(--fs-m);line-height:1;color:var(--accent-dim)}
   .tile.empty:hover{color:var(--text);border-color:var(--accent-dim)}
   .libfoot{margin-top:8px;font-size:var(--fs-s);color:var(--muted);flex:none}
-  /* 九格右上角：被音效快捷键绑定的那一格挂小徽标（数字 = 第几个音效快捷键） */
-  .pkbadges{position:absolute;top:3px;right:3px;display:grid;grid-auto-flow:column;
-            grid-auto-columns:max-content;gap:2px;z-index:2;pointer-events:none}
-  .pkbadges i{width:2.6vh;height:2.6vh;min-width:17px;min-height:17px;border-radius:4px;display:grid;place-items:center;
-              font-style:normal;font-size:var(--fs-s);line-height:1;font-weight:700;
-              color:#04120f;background:var(--amber);box-shadow:0 0 6px rgba(255,196,107,.35)}
-
-  /* ---------- 快捷键设置：主界面只留一个入口，详情进二级菜单 ---------- */
-  .pad-entry{width:100%;flex:1;min-height:88px;border-radius:12px;cursor:pointer;
-             border:1px solid var(--line);background:rgba(8,20,24,.55);
-             color:var(--text);font-family:inherit;display:flex;flex-direction:column;
-             align-items:center;justify-content:center;padding:10px;outline:none;
-             -webkit-tap-highlight-color:transparent}
-  .pad-entry:hover:not(:disabled){border-color:var(--accent-dim);background:rgba(var(--accent-rgb),.08)}
-  .pad-entry .ttl{font-size:var(--fs-s);font-weight:600;color:var(--accent);letter-spacing:.08em}
-  .pad-entry .sum{margin-top:7px;font-size:var(--fs-s);color:var(--muted);line-height:1.5;text-align:center}
-  .pad-list{display:grid;grid-template-rows:repeat(4,auto);gap:8px;overflow:auto;min-height:0;flex:1}
-  .pad-row{border:1px solid var(--line-soft);border-radius:10px;padding:8px 9px;
-           background:rgba(8,20,24,.55);display:grid;gap:6px;flex:none}
-  .pad-row.learning{border-color:var(--amber);box-shadow:0 0 0 1px rgba(255,196,107,.2)}
-  .pad-main{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px}
-  .pad-t{font-size:var(--fs-s);color:#9fc4bd;font-weight:600;white-space:nowrap}
-  .pad-k{font-size:var(--fs-s);color:var(--accent);text-align:right;white-space:nowrap;
-         overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-  .pad-k.none{color:var(--muted)}
-  .pad-acts{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;gap:5px}
-  .pad-act{padding:3px 7px;border-radius:6px;cursor:pointer;font-family:inherit;
-           font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
-           background:rgba(var(--accent-rgb),.08)}
-  .pad-act.on{color:var(--amber);border-color:#6b5327;background:rgba(255,196,107,.11)}
-  .pad-act.clr{color:var(--muted);border-color:var(--line);background:rgba(8,20,24,.6)}
-  .pad-snd{width:100%;text-align:left;padding:4px 7px;border-radius:6px;cursor:pointer;
-           font-family:inherit;font-size:var(--fs-s);color:var(--text);
-           border:1px solid var(--line-soft);background:rgba(16,36,43,.8);
-           white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .pad-snd.none{color:var(--muted);border-style:dashed}
-  .pad-tip{margin-top:7px;font-size:var(--fs-s);color:var(--muted);line-height:1.5;flex:none}
-  #padSheet .pad-list{max-height:62vh}
-
   .preview{margin-top:10px;flex:1;min-height:74px;border:1px solid var(--line-soft);border-radius:11px;
            background:rgba(8,20,24,.55);padding:11px 13px;display:flex;flex-direction:column;gap:8px}
   .pv-head{display:flex;align-items:baseline;gap:10px;flex:none}
@@ -334,6 +295,12 @@
   .sysrow .act:hover{background:rgba(var(--accent-rgb),.16)}
   .sysrow .act:disabled{opacity:.45;cursor:default}
   .sysrow .act.warn{color:var(--amber);border-color:#6b5327;background:rgba(255,196,107,.1)}
+  /* 自动检查到新版本：只在「检查更新」按钮上变字+变色，不弹窗不打扰 */
+  .sysrow .act.has-update{color:#ffd08a;border-color:#8a6a2e;background:rgba(255,196,107,.16);
+                          font-weight:600}
+  .sysrow .act.has-update:hover{background:rgba(255,196,107,.26)}
+  /* 版本行下方只留名字与平台，低调带过 */
+  #byline{display:block;font-size:var(--fs-s);color:var(--muted);letter-spacing:.04em;margin-top:2px}
   .sysrow .toggle{--h:26px;--w:46px}
 
   /* 方向盘语音键设置面板 */
@@ -439,7 +406,6 @@
   #updateInfo{font-size:var(--fs-s);line-height:1.55;color:var(--text)}
   #updateNotes{font-size:var(--fs-s);line-height:1.6;max-height:26vh;overflow:auto;white-space:pre-wrap}
   #updateSheet .actbtn{font-size:var(--fs-s);padding:1vh 2vh}
-  #padSheet .sheet-box{width:92vw;width:min(620px,92vw)}
   .upbtn{width:100%;margin-top:10px;padding:9px;border-radius:9px;cursor:pointer;font:inherit;
          font-size:var(--fs-s);color:var(--accent);border:1px solid var(--accent-dim);
          background:rgba(var(--accent-rgb),.09)}
@@ -677,18 +643,6 @@
     .ovhint{font-size:var(--fs-s);margin-top:1vh}
     .ovhint button{font-size:var(--fs-s);padding:.5vh 1.3vh;padding:clamp(3px,.5vh,7px) clamp(8px,1.3vh,16px)}
 
-    /* 快捷键卡：最窄的一列也要看清键名与按钮，全部走 grid gap（Chromium 66 无 flex gap） */
-    .pad-list{gap:1vh;gap:clamp(7px,1vh,13px)}
-    .pad-row{padding:1vh;padding:clamp(7px,1vh,13px) clamp(9px,1.2vh,15px);
-             border-radius:1.1vh;border-radius:clamp(8px,1.1vh,13px);gap:.8vh;gap:clamp(5px,.8vh,10px)}
-    .pad-main{gap:.8vh;gap:clamp(6px,.8vh,10px)}
-    .pad-t,.pad-k{font-size:var(--fs-s);}
-    .pad-act{font-size:var(--fs-s);padding:.55vh;padding:clamp(3px,.55vh,7px) clamp(6px,1vh,12px)}
-    .pad-snd{font-size:var(--fs-s);padding:.6vh;padding:clamp(4px,.6vh,8px) clamp(6px,1vh,12px)}
-    .pad-tip{font-size:var(--fs-s);}
-    .pkbadges i{width:2vh;width:clamp(13px,2vh,22px);height:2vh;height:clamp(13px,2vh,22px);
-                font-size:var(--fs-s);}
-
     /* 运行时序：竖排，窄列也能读，且能吃掉整列高度 */
     .flow{flex:1;flex-direction:column;align-items:flex-start;justify-content:center;
           padding:0;min-height:0}
@@ -727,14 +681,15 @@
 
   /* ① 超宽 ≥2:1（本车 2736×980 ≈ 2.79）：单排四列 */
   @media (min-aspect-ratio: 2/1){
-    /* 2026-12-07：右侧「喊话开关 / 悬浮球 / 系统与权限 / 快捷键」合并为一列；
-       原来 4 列把控制区撕成两块，用户要在两栏之间来回找。 */
+    /* 2026-12-07：右侧「喊话开关 / 悬浮球 / 系统与权限」合并为一列；
+       原来 4 列把控制区撕成两块，用户要在两栏之间来回找。
+       2026-12-24：外接按键快捷键卡已删除，右列只剩控制栈。 */
     .main{grid-template-rows:minmax(0,1fr);gap:1.6vh;
           grid-template-columns:1.32fr 1.95fr 2.25fr}
     .rowA{display:contents}
     .rowB{display:flex;flex-direction:column;grid-area:1/3/2/4;
           gap:1.6vh;min-height:0;overflow-y:auto}
-    .control-stack,.control-stack > .card,.card-pad{flex:none}
+    .control-stack,.control-stack > .card{flex:none}
     .control-stack{gap:1.6vh;overflow:visible}
     .card-sys.deny{overflow:visible}   /* 不在这里再嵌一层滚动，整栏一起滚 */
     /* 系统与权限保持单列四行：2×2 会把「悬浮窗权限 系统级·已启用」这类
@@ -753,13 +708,12 @@
 
   /* ② 标准横屏 8:5 ~ 2:1（16:9 / 16:10）：三列两行。
         中列音效库与右列控制栈竖跨两行（九格才能接近方形、控制栈也宽松）；
-        左列上半喊话、下半快捷键。 */ 
+        左列整列喊话。 */ 
   @media (min-aspect-ratio: 8/5) and (max-aspect-ratio: 1999/1000){
     .main{grid-template-columns:0.95fr 1.5fr 0.85fr;
           grid-template-rows:minmax(0,1.06fr) minmax(0,.94fr);gap:1.4vh}
     .rowA,.rowB{display:contents}
-    .card-play{grid-area:1/1/2/2}
-    .card-pad{grid-area:2/1/3/2}
+    .card-play{grid-area:1/1/3/2}
     .card-lib{grid-area:1/2/3/3}
     .control-stack{grid-area:1/3/3/3}
 
@@ -792,9 +746,6 @@
     .card-lib .preview{flex:none;height:16vh;min-height:0;margin-top:.8vh}
     .card-lib .tiles-tip{margin-top:.7vh;font-size:var(--fs-s);}
 
-    /* 快捷键 4 行在半屏里均匀铺开，不留一大块空白 */
-    .card-pad .pad-list{grid-template-rows:repeat(4,minmax(0,1fr));gap:1vh}
-    .card-pad .pad-main{gap:.7vh}
   }
 
   /* ③ 窄屏 <8:5（4:3 老车机 / 竖屏）：上下堆叠，允许纵向滚动。
@@ -1014,20 +965,12 @@
           </div>
           <div class="sysrow">
             <span class="k"><i class="ok"></i>软件版本</span>
-            <span class="v" id="verText">1.2.23</span>
+            <span class="v"><span id="verText">1.2.24</span><small id="byline">张云浩 · GitHub</small></span>
             <button type="button" class="act" id="updateBtn" title="到 GitHub 检查是否有新版本">检查更新</button>
           </div>
         </section>
       </div>
 
-      <!--pnid:S4CKpiEg9JIQ8Cgf0evi2i--><!-- 快捷键：1 路喊话 + 3 路音效，按键与音效都可现场学习/改绑 -->
-      <section class="card card-pad" id="padCard">
-        <div class="head"><em></em><h2>快捷键</h2><span>蓝牙键盘 / 手柄</span></div>
-        <button class="pad-entry" id="padEntry" type="button" title="打开快捷键设置">
-          <span class="ttl">设置快捷键</span>
-          <span class="sum" id="padSummary">读取绑定状态…</span>
-        </button>
-      </section>
     </div>
   </div>
 </div>
@@ -1079,20 +1022,6 @@
           <div class="upnote" id="usbNote">插上 U 盘后点这里扫一遍（扫码之外的备用路线）</div>
         </div>
       </div>
-    </div>
-  </div>
-</div>
-
-<!-- ===================== 弹层：快捷键设置（主界面入口的二级菜单） ===================== -->
-<div class="sheet" id="padSheet">
-  <div class="sheet-box">
-    <div class="sheet-head">
-      <h3>快捷键设置</h3>
-      <button class="x" data-close="padSheet" type="button">✕</button>
-    </div>
-    <div class="sheet-body single">
-      <div class="pad-list" id="padList"></div>
-      <div class="pad-tip">点「学习」后 10 秒内按下目标键 · 长按系统的自动重复不算 · 音效键在下方选音效</div>
     </div>
   </div>
 </div>
@@ -1222,22 +1151,8 @@ function slotIndexOf(id) { return id ? S.slots.indexOf(id) : -1; }
  * 签名只算 id/名字/绑定关系：时长和波形不会变（改文件就是新 id），
  * 每 4 秒重刷一次 innerHTML 会打断正在做的点击。
  */
-/** 三个音效快捷键里有哪些指到这一格 → 右上角小徽标（数字 = 第几个音效键）。
-    "slot:N" 表示跟随第 N 格；直接选中某条音效时，只要它此刻就放在这格，也显示。 */
-function padBadgeHtml(i, id) {
-  let b = "";
-  for (let k = 1; k < 4; k++) {
-    const c = S.pad[k];
-    if (!c) continue;
-    const snd = c.sound || "";
-    if (snd === "slot:" + i || (id && snd === id)) b += `<i>${k}</i>`;
-  }
-  return b ? `<div class="pkbadges" title="已绑定音效快捷键">${b}</div>` : "";
-}
-
 function renderLibrary() {
-  const sig = S.lib.map(p => p.id + "|" + p.label).join(",") + "#" + S.slots.join(",")
-            + "@" + S.pad.map(c => c ? (c.sound || "") : "").join(",");
+  const sig = S.lib.map(p => p.id + "|" + p.label).join(",") + "#" + S.slots.join(",");
   if (sig === libSig) return;
   libSig = sig;
 
@@ -1247,14 +1162,12 @@ function renderLibrary() {
     if (!snd) {
       html += `<div class="tile slot empty" data-slot="${i}" role="button" tabindex="0"
           title="第 ${i + 1} 格还没选音效，点击从音效库里挑一个">
-          ${padBadgeHtml(i, null)}
           <div class="tl-main"><div class="plus">＋</div><div class="nm">选择音效</div></div>
         </div>`;
       continue;
     }
     html += `<div class="tile slot" data-slot="${i}" data-id="${esc(snd.id)}" role="button" tabindex="0"
         title="点击立即外放 · 长按更换或清空这一格">
-        ${padBadgeHtml(i, snd.id)}
         <div class="tl-main">
           <div class="nm">${esc(snd.label)}</div>
           <div class="mt"><span class="idx">${i + 1}</span><span>${(+snd.duration || 0).toFixed(1)}s</span></div>
@@ -1303,112 +1216,6 @@ function paintSel() {
     el.classList.toggle("sel", !!id && id === S.sel);
   });
   renderPreview();
-}
-
-/* ---------- 快捷键设置 ----------
-   四路：喊话 / 音效1 / 音效2 / 音效3。
-   按键不预设种类：手柄、蓝牙小键盘、媒体键都能学；映射存在原生 SharedPreferences，
-   悬浮球在后台、Activity 没起来时也照用。 */
-const PAD_TITLES = ["喊话按键", "音效键 1", "音效键 2", "音效键 3"];
-let padWatch = null;
-
-function padSoundLabel(snd) {
-  if (!snd) return "未选择音效";
-  const m = /^slot:(\d)$/.exec(snd);
-  if (m) {
-    const n = +m[1];
-    const s = soundOf(S.slots[n]);
-    return "跟随第 " + (n + 1) + " 格" + (s ? " · " + s.label : "");
-  }
-  const s = soundOf(snd);
-  return s ? s.label : "音效 " + snd;
-}
-
-function renderPad() {
-  const box = $("#padList");
-  if (!box) return;
-  let html = "";
-  for (let w = 0; w < 4; w++) {
-    const c = S.pad[w] || {};
-    const keys = c.keys || "";
-    const label = c.label || "";
-    const snd = c.sound || "";
-    const ing = S.padLearn === w;
-    html += `<div class="pad-row${ing ? " learning" : ""}">
-      <div class="pad-main">
-        <div class="pad-t">${PAD_TITLES[w]}</div>
-        <div class="pad-k${keys && !ing ? "" : " none"}">${ing ? "请按按键…" : esc(label || "未设置")}</div>
-        <div class="pad-acts">
-          <button class="pad-act${ing ? " on" : ""}" data-learn="${w}" type="button">${ing ? "取消" : "学习"}</button>
-          ${keys ? `<button class="pad-act clr" data-clrkey="${w}" type="button">清除</button>` : ""}
-        </div>
-      </div>
-      ${w > 0 ? `<button class="pad-snd${snd ? "" : " none"}" data-snd="${w}" type="button">${esc(padSoundLabel(snd))}</button>` : ""}
-    </div>`;
-  }
-  box.innerHTML = html;
-
-  box.querySelectorAll("[data-learn]").forEach(b => {
-    b.onclick = async () => {
-      const w = +b.dataset.learn;
-      if (S.padLearn === w) {
-        await post("/api/padkey/learn/cancel", {});
-        S.padLearn = -1;
-        stopPadWatch(); renderPad(); toast("已取消学习");
-        return;
-      }
-      const before = (S.pad[w] || {}).keys || "";
-      const r = await post("/api/padkey/learn", { which: w });
-      if (!r.ok) { toast(r.error || "学习启动失败", true); return; }
-      S.padLearn = w; renderPad();
-      toast("10 秒内按下要绑定的按键");
-      startPadWatch(w, before);
-    };
-  });
-  box.querySelectorAll("[data-clrkey]").forEach(b => {
-    b.onclick = async () => {
-      const w = +b.dataset.clrkey;
-      const r = await post("/api/padkey/key", { which: w, keys: "" });
-      if (!r.ok) { toast(r.error || "清除失败", true); return; }
-      toast(PAD_TITLES[w] + " 已清除");
-      refresh();
-    };
-  });
-  box.querySelectorAll("[data-snd]").forEach(b => {
-    b.onclick = () => openPadPick(+b.dataset.snd);
-  });
-  renderPadSummary();
-}
-
-/** 主界面入口上的摘要：不用展开二级菜单也知道绑定了几个键 */
-function renderPadSummary() {
-  const el = $("#padSummary");
-  if (!el) return;
-  const bound = S.pad.filter(p => p && p.keys).length;
-  const sounds = S.pad.slice(1).filter(p => p && p.sound).length;
-  el.textContent = bound
-      ? "已绑定 " + bound + "/4 个按键 · " + sounds + " 个音效键"
-      : "未绑定 · 点此学习手柄 / 键盘按键";
-}
-
-function stopPadWatch() {
-  if (padWatch) { clearInterval(padWatch); padWatch = null; }
-}
-
-/** 学习期间 0.5 秒刷一次 state（全局轮询是 4 秒，太慢）；拿到新键码立刻收尾 */
-function startPadWatch(w, before) {
-  stopPadWatch();
-  const until = Date.now() + 12000;
-  padWatch = setInterval(() => {
-    refresh();
-    const now = (S.pad[w] || {}).keys || "";
-    if (now && now !== before) {
-      stopPadWatch();
-      toast(PAD_TITLES[w] + " 已绑定：" + (S.pad[w].label || now));
-    } else if (S.padLearn < 0 || Date.now() > until) {
-      stopPadWatch();
-    }
-  }, 500);
 }
 
 /* ---------- 波形图：三态 ----------
@@ -1576,10 +1383,7 @@ function renderState(st) {
 
   renderLastRun(st.last_run);
   S.lib = st.presets || [];
-  S.pad = (st.padkeys && st.padkeys.items) || [];
-  S.padLearn = st.padkeys ? (st.padkeys.learn == null ? -1 : st.padkeys.learn) : -1;
   renderLibrary();
-  renderPad();
   /* 只在第一次恢复选中态：之后以用户点击为准，别让每 4 秒一次的轮询
      把刚点的音效冲掉。 */
   if (S.sel === undefined) S.sel = st.selected == null ? null : st.selected;
@@ -1690,7 +1494,7 @@ const CHAIN = [
   ["IDLE",        "回到待机"],
 ];
 function renderChain(active) {
-  /* 「外放流程」列已让位给快捷键设置；playTrace 里还留着调用，这里直接空转 */
+  /* 「外放流程」列已移除；playTrace 里还留着调用，这里直接空转 */
   if (!$("#flow")) return;
   const idx = CHAIN.findIndex(c => c[0] === active);
   $("#flow").innerHTML = CHAIN.map((c, i) => {
@@ -2374,51 +2178,26 @@ document.querySelectorAll(".sheet").forEach(sh => {
 });
 
 /* ---------- 选择器 ---------- */
-let pickSlot = -1, pickPad = -1;
+let pickSlot = -1;
 
 function openPick(index) {
   pickSlot = index;
-  pickPad = -1;
   $("#pickTitle").textContent = "第 " + (index + 1) + " 格 · 选择音效";
   renderPick();
   showSheet("#pickSheet");
 }
 
-/** 音效快捷键选音效：除了库里具体某条，还可以「跟随第 N 格」 */
-function openPadPick(which) {
-  pickPad = which;
-  pickSlot = -1;
-  $("#pickTitle").textContent = "音效键 " + which + " · 选择音效";
-  renderPick();
-  showSheet("#pickSheet");
-}
-
 function renderPick() {
-  const padMode = pickPad >= 0;
-  const cur = padMode ? ((S.pad[pickPad] || {}).sound || "") : S.slots[pickSlot];
+  const cur = S.slots[pickSlot];
   let html = "";
-  if (padMode) {
-    /* 九格在前：「跟随第 N 格」最适合行车盲操——改了格子的音效，快捷键跟着变 */
-    html += '<div class="slist">' + (function () {
-      let s = "";
-      for (let i = 0; i < SLOT_N; i++) {
-        const sound = soundOf(S.slots[i]);
-        s += `<div class="srow${cur === "slot:" + i ? " cur" : ""}" data-pick="slot:${i}">
-            <div class="grow"><div class="nm">跟随第 ${i + 1} 格</div>
-            <div class="mt">${sound ? esc(sound.label) : "这一格还没放音效"}</div></div>
-          </div>`;
-      }
-      return s;
-    })() + "</div>";
-  }
   if (!S.lib.length) {
-    if (!padMode) html = `<div class="sempty">音效库还是空的。<br>
+    html = `<div class="sempty">音效库还是空的。<br>
         点右上角「音效管理」，用手机扫码传 WAV 上来。</div>`;
   } else {
     html += '<div class="slist">' + S.lib.map(s => {
       const at = slotIndexOf(s.id);
       const where = at >= 0 ? " · 已在第 " + (at + 1) + " 格" : "";
-      return `<div class="srow${("id:" + s.id) === cur || (!padMode && s.id === cur) ? " cur" : ""}" data-pick="id:${esc(s.id)}">
+      return `<div class="srow${s.id === cur ? " cur" : ""}" data-pick="id:${esc(s.id)}">
           <div class="grow">
             <div class="nm">${esc(s.label)}</div>
             <div class="mt">${(+s.duration || 0).toFixed(1)} 秒${where}</div>
@@ -2427,7 +2206,7 @@ function renderPick() {
         </div>`;
     }).join("") + "</div>";
   }
-  if (cur) html += `<button class="upbtn" id="pickClear" type="button">${padMode ? "不使用音效" : "清空这一格"}</button>`;
+  if (cur) html += `<button class="upbtn" id="pickClear" type="button">清空这一格</button>`;
   $("#pickBody").innerHTML = html;
 
   $("#pickBody").querySelectorAll(".srow").forEach(el => {
@@ -2444,18 +2223,7 @@ function renderPick() {
 }
 
 async function bindTarget(v) {
-  if (pickPad < 0) {
-    await bindSlot(pickSlot, v ? v.replace(/^id:/, "") : null);
-    return;
-  }
-  const w = pickPad;
-  const sound = v || "";
-  const r = await post("/api/padkey/sound", { which: w, sound: sound });
-  if (!r.ok) { toast(r.error || "设置失败", true); return; }
-  libSig = "";                       // 徽标要跟着重画
-  hideSheet("#pickSheet");
-  toast(sound ? "音效键 " + w + " → " + padSoundLabel(sound) : "音效键 " + w + " 已清空");
-  refresh();
+  await bindSlot(pickSlot, v ? v.replace(/^id:/, "") : null);
 }
 
 async function bindSlot(index, id) {
@@ -2605,17 +2373,25 @@ async function importUsb(i) {
   refresh();
 }
 
-/* ---------- 快捷键：主界面单入口 → 二级菜单 ---------- */
-$("#padEntry").onclick = () => showSheet("#padSheet");
-
-/* ---------- 手动检查 GitHub 更新：确认后后台下载，不打开下载页、不自动安装 ---------- */
+/* ---------- 检查 GitHub 更新：后台开启自动静默查，手动点按钮看结果 ----------
+   自动检查（autoCheckUpdate）每次从后台回到前台触发，无更新不弹窗不 toast；
+   发现新版只把「检查更新」按钮变成「可更新」，点一下才展开结果弹层。
+   手动点按钮时若自动检查已发现新版，直接用缓存结果，不再发一次网络请求。 */
 let updateInfo = null, updateTimer = null;
-$("#updateBtn").onclick = async () => {
-  if (!window.Native) { toast("网页版不支持检查更新", true); return; }
-  toast("正在检查 GitHub 更新…");
-  const r = await post("/api/update/check", {});
-  if (!r.ok || r.error) { toast("检查失败：" + (r.error || "网络不可用"), true); return; }
-  updateInfo = r;
+let lastAutoCheck = 0, autoChecking = false;
+const AUTO_CHECK_GAP_MS = 10 * 60 * 1000;   // 防抖：未认证 GitHub API 限 60 次/小时
+
+function renderUpdateBtn() {
+  const b = $("#updateBtn");
+  if (!b) return;
+  const avail = !!(updateInfo && updateInfo.update);
+  b.textContent = avail ? "可更新" : "检查更新";
+  b.classList.toggle("has-update", avail);
+  b.title = avail ? "发现新版本 " + (updateInfo.latest || "") + "，点击查看"
+                  : "到 GitHub 检查是否有新版本";
+}
+
+function showUpdateSheet(r) {
   if (r.update) {
     $("#updateInfo").textContent = "当前 " + (r.current || "?") + " → 新版本 " + r.latest
         + "。点「立即更新」后台下载，下载完成后自动拉起安装（系统可能还要确认一次）。";
@@ -2631,6 +2407,41 @@ $("#updateBtn").onclick = async () => {
   }
   $("#updateNotes").textContent = r.notes || "（本次更新暂无说明）";
   showSheet("#updateSheet");
+}
+
+/** 静默自动检查：无论「无更新 / 网络失败 / API 限流」都不给用户任何提示 */
+async function autoCheckUpdate(force) {
+  if (!window.Native || autoChecking) return;
+  const now = Date.now();
+  if (!force && now - lastAutoCheck < AUTO_CHECK_GAP_MS) return;
+  lastAutoCheck = now;
+  autoChecking = true;
+  try {
+    const r = await post("/api/update/check", {});
+    if (r && r.ok && !r.error) {
+      updateInfo = r;
+      renderUpdateBtn();          // 有更新 → 按钮变「可更新」；没有 → 保持原样
+    }
+  } catch (e) { /* 自动检查必须完全静默 */ }
+  autoChecking = false;
+}
+
+/* 原生 onResume 会调 window.onAppResume；页面自身的 visibilitychange 也兜一层，
+   车机 WebView 两路都能覆盖「从后台开启」这个时机 */
+window.onAppResume = () => autoCheckUpdate(false);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") autoCheckUpdate(false);
+});
+
+$("#updateBtn").onclick = async () => {
+  if (!window.Native) { toast("网页版不支持检查更新", true); return; }
+  if (updateInfo && updateInfo.update) { showUpdateSheet(updateInfo); return; }
+  toast("正在检查 GitHub 更新…");
+  const r = await post("/api/update/check", {});
+  if (!r.ok || r.error) { toast("检查失败：" + (r.error || "网络不可用"), true); return; }
+  updateInfo = r;
+  renderUpdateBtn();
+  showUpdateSheet(r);
 };
 $("#updateLater").onclick = () => hideSheet("#updateSheet");
 $("#updateDownload").onclick = async () => {
@@ -2654,7 +2465,8 @@ function startUpdatePoll() {
       return;
     }
     clearInterval(updateTimer); updateTimer = null;
-    b.textContent = "检查更新";
+    updateInfo = null;
+    renderUpdateBtn();
     if (s.status === "completed") toast("新版本已下载完成，正在拉起安装");
     else if (s.status === "failed") toast(s.error || "下载失败", true);
   }, 2000);
@@ -2830,6 +2642,8 @@ setMic(navigator.mediaDevices ? "prompt" : "unknown");
 checkMic();
 refresh();
 setInterval(() => { if (!S.busy) refresh(); }, 2000);
+/* 冷启动查一次（force 忽略节流）；之后每次从后台回到前台由 onAppResume / visibilitychange 触发 */
+autoCheckUpdate(true);
 
 /* 车载自检：URL 带 ?autotest=play 时自动播一次「第一个已绑定格子」。
    仅用于 adb 排障（避免 WebView 缩放导致的坐标点击错位），正常启动不会执行。 */

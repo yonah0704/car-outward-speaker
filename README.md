@@ -4,13 +4,13 @@
 
 **车载「车外喊话」应用 —— 按住说话，车外即闻**
 
-实时语音外放 · 九格预设音效库 · 方向盘按键 / 悬浮球 / 蓝牙手柄多种触发
+实时语音外放 · 九格预设音效库 · 方向盘语音键 / 悬浮球 / 扫码上传多种触发
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android%20Car%20Head%20Unit-blue)](#目标设备与约束)
 [![API](https://img.shields.io/badge/API-21%2B%20%7C%20target%2028-green)](#构建)
 [![Tests](https://img.shields.io/badge/tests-249%20passing-brightgreen)](#测试)
-[![Version](https://img.shields.io/badge/version-v1.2.23-blue)](#手动检查更新)
+[![Version](https://img.shields.io/badge/version-v1.2.24-blue)](#手动检查更新)
 
 </div>
 
@@ -67,16 +67,15 @@
 
 | 功能 | 说明 |
 |------|------|
-| 实时喊话 | 长按悬浮球 / 方向盘语音键 / 手柄 L1·R1 起喊，按住说话、松手结束 |
+| 实时喊话 | 长按悬浮球 / 方向盘语音键起喊，按住说话、松手结束 |
 | 九格音效库 | 3×3 预设槽位，点格即播；支持改名、删除、重新绑定 |
 | 扫码上传 | 内置 HTTP 服务 + 纯 Java 二维码生成，手机扫码即可上传 WAV |
 | U 盘导入 | 自动扫描 U 盘音频文件，一键导入音效库 |
-| 蓝牙手柄 | L1/R1 喊话，A/B/X 播放前三格预设，按键可现场学习改绑 |
 | 回声抑制 | 噪声门 + AGC 上限 + 环路增益守护，专治「麦克风贴着外放喇叭」的强耦合啸叫 |
 | 车内 / 车外 | 车外模式只走车外通道；演练模式只从车内扬声器出声，互不串音 |
 | 通道探测 | 换车型后可在界面扫描内网 23 端口、验证 root 登录并保存通道；也可查看分辨率/视口/UA 供适配 |
 | 悬浮球 | 前台自动隐藏、退到后台才显示；点击开 App，长按喊话，可拖动吸边 |
-| 一键兼容 | 自动处理与车机语音助手的热键冲突（经本机 ADB 一键停用/恢复） |
+| 一键兼容 | Binder 双通道接管语音键：短按放行原车语音助手，长按吞键起喊，零 ADB、重启免授权 |
 | 状态可见 | 松手监视、ADB 授权等关键状态在界面实时显示，离线时主动预警 |
 
 ## 系统架构
@@ -94,7 +93,7 @@
 │  ├─ QnxClient     车外音频通道（自研 telnet） │
 │  ├─ SoundLib      九格音效库持久化           │
 │  ├─ UploadServer  扫码上传 (:8088)           │
-│  ├─ FloatBallService  悬浮球 + 手柄收键      │
+│  ├─ FloatBallService  悬浮球（长按喊话）      │
 │  └─ VrKeyReceiver / VrKeyUpMonitor  方向盘键 │
 └─────────────────────────────────────────────┘
 ```
@@ -113,7 +112,7 @@ DSP（280Hz 高通 ×2 + 陷波 + 提亮）→ 噪声门 → AGC（上限耦合�
 git clone https://github.com/yonah0704/car-outward-speaker.git
 cd car-outward-speaker
 ANDROID_SDK=$HOME/android-sdk JAVA_HOME=$HOME/jdk17 ./build.sh
-# 产物：out/cartalk-v1.2.23.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
+# 产物：out/cartalk-v1.2.24.apk（文件名带版本；首次构建自动生成 keystore.jks，不入库）
 ```
 
 ### 测试
@@ -137,10 +136,11 @@ adb install -r out/cartalk.apk
 ### 手动检查更新
 
 应用「系统与权限」卡片显示当前版本（与 APK 文件名、AndroidManifest 同源），
-点「检查更新」会查询 GitHub Releases/latest；仓库尚未发 Release 时退回读取
-`version.json`。检查结果始终弹出提示框：有新版本时给出「立即更新」，
-点击后由系统 DownloadManager 后台下载，下载完成拉起系统安装界面；
-普通应用无法静默安装，最后一步仍需在车机上确认一次。
+后台开启时自动静默检查 GitHub Releases/latest（不可用时退回读取
+`version.json`），无更新不打扰；发现新版本只在版本行按钮处显示「可更新」，
+点击后展开结果弹层并可「立即更新」。APK 由应用内 `HttpURLConnection` 自行下载到
+私有目录，下载完成经 `ApkProvider` 拉起系统安装器；普通应用无法静默安装，
+最后一步仍需在车机上确认一次。
 
 发布新版本流程：改 `AppVersion.java` 与 `AndroidManifest.xml` 的
 `versionCode/versionName` → 构建 `out/cartalk-v<版本>.apk` → 在 GitHub 建 Release
@@ -178,6 +178,10 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### v1.2.24
+- **删除「快捷键学习」整条链路**：用户实测行车时外接按键按住说话不如方向盘语音键安全，移除主界面快捷键卡片/二级菜单、按键学习与改绑、九格快捷键徽标，以及原生 `PadKeys` / `PadActions` / `PadKeyCatchView`、相关 API、Activity 收键和悬浮球 1×1 收键窗（连带不再需要输入法焦点让渡与 `PACKAGE_USAGE_STATS` 权限）。方向盘语音键的 Binder 吞键闭环、悬浮球长按喊话保持不变。
+- **后台开启自动静默检查更新**：冷启动、原生 `onResume`、页面 `visibilitychange` 三路触发；无更新/网络失败完全不提示；发现新版只在「检查更新」按钮位置显示高亮的「可更新」，点击才展开结果弹层；10 分钟节流防 GitHub API 限流。
 
 ### v1.2.23
 - **可选语音增强（默认关）**：新增「风噪抑制」（跨片 OLA 短时谱减）与「虚拟低音」（100–200Hz 谐波搬到 200–400Hz，不抬高易自激的低频），页面可随时 A/B 切换；已定稿的 `AGC_MAX=3` / 门 / AEC / 音量基线逐字节不变，实车 `loop2` 连续说话闭环无发散。

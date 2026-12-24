@@ -6,8 +6,8 @@ package com.car.talk;
  * 避免「文件名 v1.1.0、界面却写 1.0」这种版本辨别事故。
  */
 public final class AppVersion {
-    public static final String NAME = "1.2.23";
-    public static final int CODE = 35;
+    public static final String NAME = "1.2.24";
+    public static final int CODE = 36;
     public static final String REPO = "yonah0704/car-outward-speaker";
     public static final String RELEASE_API =
             "https://api.github.com/repos/" + REPO + "/releases/latest";

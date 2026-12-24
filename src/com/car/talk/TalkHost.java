@@ -333,22 +333,6 @@ public class TalkHost {
                 return sync(ChannelStore.toJson());
             }
 
-            /* ---- 快捷键（喊话 1 路 + 音效 3 路） ---- */
-            if ("/api/padkey/learn".equals(path)) {
-                int w = body.optInt("which", -1);
-                return sync(PadKeys.get(app).learn(w));
-            }
-            if ("/api/padkey/learn/cancel".equals(path))
-                return sync(PadKeys.get(app).cancelLearn());
-            if ("/api/padkey/key".equals(path)) {
-                int w = body.optInt("which", -1);
-                return sync(PadKeys.get(app).setKey(w, body.optString("keys", "")));
-            }
-            if ("/api/padkey/sound".equals(path)) {
-                int w = body.optInt("which", -1);
-                return sync(PadKeys.get(app).setSound(w, body.optString("sound", "")));
-            }
-
             /* ---- 音效库与槽位 ---- */
             if ("/api/slot".equals(path)) {
                 int index = body.optInt("index", -1);
@@ -506,8 +490,6 @@ public class TalkHost {
         o.put("slots", lib.slotsJson());
         o.put("profiles", lib.profilesJson());
         o.put("active_profile", lib.activeProfileId());
-        /* 快捷键映射：页面「快捷键」卡片 + 九格右上角徽标的数据源 */
-        o.put("padkeys", PadKeys.get(app).stateJson());
         o.put("upload", uploadInfoJson());
 
         JSONObject s = new JSONObject();
@@ -688,39 +670,6 @@ public class TalkHost {
      * 系统悬浮球点击播放。悬浮球活在 FloatBallService 里，拿不到页面的 S.sel，
      * 所以用页面每次点选时上报、并持久化下来的 selectedId。
      */
-    /**
-     * 手柄 A/B/X 播放指定槽位（0-based）。AccessibilityService 在后台调用，
-     * Activity 可能从未起来过，所以 CURRENT 为空时用 application context 造一个
-     * headless TalkHost：doPlay 只碰 lib/app/state，不碰 ui。
-     */
-    public static void playSlotForPad(Context ctx, int slot) {
-        playPadContent(ctx, "slot" + slot);
-    }
-
-    /**
-     * 可配置快捷键播放：content 是 "slot:N" 或音效库 id。
-     * 后台 Service 里也要注意主线程不能建 telnet 连接，所以统一开子线程。
-     */
-    public static void playPadContent(final Context ctx, final String content) {
-        /* dispatchKeyEvent 跑在主线程，而 doPlay 里有 QNX socket 网络操作，
-           直接调会 NetworkOnMainThreadException。照 rawPlay 的模式开子线程。
-           ctx 用 application context，Activity 退了也不持有引用。 */
-        final Context app = ctx.getApplicationContext();
-        new Thread(new Runnable() {
-            @Override public void run() {
-                try {
-                    TalkHost h = CURRENT;
-                    if (h == null) h = new TalkHost(app, true);
-                    JSONObject r = h.doPlay(content);
-                    Log.w(TAG, "快捷键播放 " + content + " → "
-                            + (r == null ? "null" : r.optString("content", r.toString())));
-                } catch (Throwable t) {
-                    Log.w(TAG, "快捷键播放失败 " + content + ": " + t);
-                }
-            }
-        }, "cartalk-padplay-" + content).start();
-    }
-
     public JSONObject playSelectedFromBall() {
         String id = selectedId;
         if (id == null || id.length() == 0 || lib.byId(id) == null) {

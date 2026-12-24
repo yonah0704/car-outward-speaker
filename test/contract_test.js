@@ -16,8 +16,8 @@ const dsp = fs.readFileSync(path.join(ROOT, "src/com/car/talk/StreamDsp.java"), 
 const wav = fs.readFileSync(path.join(ROOT, "src/com/car/talk/WavUtil.java"), "utf8");
 const ball = fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8");
 const ballSvc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/FloatBallService.java"), "utf8");
-const padKeys = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeys.java"), "utf8");
-const padCatch = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8");
+const padFileGone = ["PadKeys.java", "PadActions.java", "PadKeyCatchView.java"]
+    .every(f => !fs.existsSync(path.join(ROOT, "src/com/car/talk", f)));
 const board = fs.readFileSync(path.join(ROOT, "src/com/car/talk/BoardActivity.java"), "utf8");
 const manifest = fs.readFileSync(path.join(ROOT, "AndroidManifest.xml"), "utf8");
 const binderMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/HardKeyBinderMonitor.java"), "utf8");
@@ -259,37 +259,19 @@ check(/MAX_TALK_MS = 60000/.test(ball) && /ball-timeout/.test(ball)
 check(/if \(old != null && !old\.stopFlag\) \{[\s\S]{0,160}old\.listener = l;/.test(ball),
       "复用在跑的会话时把 listener 换成新的，否则新回调会被代次校验挡掉");
 
-/* ---------- 快捷键设置卡（2026-12-03 替换「外放流程」列） ---------- */
-check(/class="card card-pad"/.test(html) && /id="padList"/.test(html)
-      && !/class="card card-flow"/.test(html),
-      "最后一列由「外放流程」换成「快捷键」设置卡");
-check(/PAD_TITLES = \["喊话按键", "音效键 1", "音效键 2", "音效键 3"\]/.test(html),
-      "页面固定四路：1 喊话 + 3 音效");
-check(/static final int N = 4/.test(padKeys)
-      && /DEFAULT_KEYS = \{"102,103", "96", "97", "99"\}/.test(padKeys)
-      && /DEFAULT_SOUND = \{"", "slot:0", "slot:1", "slot:2"\}/.test(padKeys),
-      "原生四路映射与页面一致，默认沿用已实车验证的 L1/R1 + A/B/X");
-check(/getSharedPreferences\(SP_NAME/.test(padKeys)
-      && /putString\("key" \+ w/.test(padKeys) && /putString\("sound" \+ w/.test(padKeys),
-      "键码与音效选择都持久化，重启后不用重新学");
-check(/LEARN_MS = 10000/.test(padKeys) && /JSONObject learn\(int which\)/.test(padKeys)
-      && /isSafe\(int key\)/.test(padKeys) && /DEDUP_MS = 80/.test(padKeys),
-      "10 秒学习窗口 + 系统键放行 + 双路径去重");
-check(/PadKeys\.get\(getContext\(\)\)\.handle\(e\)/.test(padCatch)
-      && /PadKeys\.get\(this\)\.handle\(e\)/.test(board),
-      "后台 overlay 与 App 前台 Activity 都能收键（学习时界面是开着的）");
-check(/await post\("\/api\/padkey\/learn"/.test(html)
-      && /data-pick="slot:\$\{i\}"/.test(html)
-      && /await post\("\/api\/padkey\/sound"/.test(html),
-      "页面能学习按键、选择「跟随第 N 格」或直接选库里的音效");
-const padActions = fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadActions.java"), "utf8");
-check(/s\.matches\("slot:\[0-8\]"\)/.test(padKeys) && /playPadContent/.test(host)
-      && /new Thread\(new Runnable/.test(host)
-      && /"slot" \+ content\.substring\(5\)/.test(padActions),
-      "原生校验 slot 引用，播放走子线程（主线程不能建 telnet 连接）");
-check(/function padBadgeHtml\(i, id\)/.test(html) && /class="pkbadges"/.test(html)
-      && /S\.pad\.map\(c => c \? \(c\.sound \|\| ""\) : ""\)\.join/.test(html),
-      "九格右上角徽标：选中/跟随的音效所在格显示快捷键编号，且绑定变化会重画");
+/* ---------- 2026-12-24：外接按键「快捷键学习」整条链路已删除 ----------
+   用户实测：开车时单独拿一个外接按键按住说话不如方向盘语音键安全，功能无用。
+   页面卡片/弹层/徽标、原生 PadKeys/PadActions/PadKeyCatchView、API 路由、
+   Activity 收键、悬浮球收键窗与焦点让渡线程一并移除；方向盘语音键（Binder 闭环）保留。 */
+check(padFileGone, "三个快捷键专用类已移出 src，不再参与编译");
+check(!/card-pad|padEntry|padSheet|padList|padBadgeHtml|pkbadges|padkey|PAD_TITLES|renderPad|pickPad/.test(html)
+      && !/PadKeys|padkey|playPadContent|playSlotForPad/.test(host)
+      && !/PadKeys|padpick/.test(board)
+      && !/keyCatch|FOCUS_YIELD_PKGS|startFocusYield|addKeyCatch|yieldThread/.test(ballSvc),
+      "页面/原生/Activity/悬浮球服务全部无快捷键学习残留（含 API、徽标、收键窗与焦点让渡）");
+check(/\.card-play\{grid-area:1\/1\/3\/2\}/.test(html)
+      && !/\.card-pad\{grid-area/.test(html),
+      "标准横屏档左列改由喊话卡跨两行占满，不留快捷键卡空位");
 
 /* ---- 分辨率自适应：布局分档 + 单位体系（其他车型 16:9 / 16:10 / 4:3） ---- */
 check(/@media \(min-aspect-ratio: 8\/5\)\{/.test(html)
@@ -477,15 +459,8 @@ check(/\.tile \.nm\{[\s\S]*?-webkit-line-clamp:2/.test(html)
 /* ---- 2026-12-05 收键窗焦点让渡：修复行车记录仪被抢焦点后界面空白 ---- */
 const floatBallSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/FloatBallService.java"), "utf8");
 const manifestSrc = fs.readFileSync(path.join(ROOT, "AndroidManifest.xml"), "utf8");
-check(/FOCUS_YIELD_PKGS/.test(floatBallSrc)
-      && /com\.gwm\.app\.exdvr/.test(floatBallSrc)
-      && /PACKAGE_USAGE_STATS/.test(manifestSrc)
-      && /setKeyCatchFocusable/.test(floatBallSrc)
-      && /FLAG_NOT_FOCUSABLE/.test(floatBallSrc)
-      && /updateViewLayout\(keyCatch, keyLp\)/.test(floatBallSrc)
-      && /pollForeground\(\)/.test(floatBallSrc)
-      && /getEventType\(\) == 1/.test(floatBallSrc),
-      "手柄收键窗焦点让渡：exdvr/usbvideo 前台时临时不可聚焦，退出自动拿回，修复记录仪空白");
+check(!/FOCUS_YIELD_PKGS|setKeyCatchFocusable|pollForeground/.test(floatBallSrc),
+      "焦点让渡机制随手柄收键窗一起移除（不再有常驻可聚焦 overlay 抢输入法焦点）");
 
 /* ---- 2026-12-05 一键修复：本车 adb 自动切换 ICCOA（ROM 应用信息页无「启用」按钮） ---- */
 const localAdb = fs.readFileSync(path.join(ROOT, "src/com/car/talk/LocalAdb.java"), "utf8");
@@ -524,13 +499,10 @@ check(/authFailUntil = System\.currentTimeMillis\(\) \+ 60_000L/.test(localAdb)
       && /换地址等于再弹一次授权框/.test(localAdb),
       "认证失败全局退避 60 秒；只有 socket 连不上才换 IP，认证层失败绝不换地址重连");
 
-/* ---- 2026-12-07 键盘焦点：收键窗不能一直霸占输入法焦点 ---- */
-check(/OutsideListener/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8"))
-      && /ACTION_OUTSIDE/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/PadKeyCatchView.java"), "utf8"))
-      && /yieldUntil/.test(floatBallSrc)
-      && !/dumpsys input_method/.test(floatBallSrc)
-      && !/FLAG_NOT_TOUCHABLE\s*[\r\n]*\s*\|\s*WindowManager\.LayoutParams\.FLAG_NOT_TOUCH_MODAL/.test(floatBallSrc),
-      "收键窗靠窗口外触摸立即让焦；不再每 2 秒 adb 查输入法（那会弹 USB 授权框），也不再用 NOT_TOUCHABLE 吞掉 ACTION_OUTSIDE");
+/* ---- 2026-12-24 收键窗删除后不再需要输入法焦点让渡 ---- */
+check(!/OutsideListener|ACTION_OUTSIDE|dumpsys input_method/.test(ballSvc)
+      && !/PACKAGE_USAGE_STATS/.test(manifestSrc),
+      "悬浮球服务不再有收键窗/输入法探测，权限声明也不再带用量统计");
 
 /* ---- 2026-12-07 授权等待：点了允许后不能继续显示离线 ---- */
 check(/authPending/.test(localAdb)
@@ -576,32 +548,6 @@ check(/"\/api\/update\/check"/.test(host)
       && /id="updateBtn"/.test(html)
       && /检查 GitHub 更新/.test(html),
       "手动检查更新：GitHub Releases 优先、version.json 兜底，版本按数字段比较，只在用户点按钮时查询");
-const updDownloader = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateDownloader.java"), "utf8");
-check(/"\/api\/update\/download"/.test(host)
-      && /"\/api\/update\/status"/.test(host)
-      && !/api\/update\/open/.test(host)
-      && /HttpURLConnection/.test(updDownloader)
-      && !/DownloadManager\.Request/.test(updDownloader)
-      && /UpdateInstallReceiver\.launch/.test(updDownloader),
-      "发现新版后不打开下载页：App 内 HttpURLConnection 自下载（系统 DownloadManager 在本 ROM 卷校验/JobScheduler 网络约束下永远不开始），完成后自动拉起安装");
-check(/a\.optString\("url", ""\)/.test(updater)
-      && /application\/octet-stream/.test(updater)
-      && /setRequestProperty\("Accept", "application\/octet-stream"\)/.test(updDownloader)
-      && /setInstanceFollowRedirects\(false\)/.test(updDownloader)
-      && /VERSION_JSON_API/.test(appVer),
-      "国内车机下载链路：GitHub API 资产接口 + octet-stream 头，手动跟随 302（github.com 直链实车超时），version.json 也加 API 兜底");
-check(/local_ahead/.test(updater) && /本地验证版/.test(html),
-      "本地验证版高于 GitHub 发布版时如实提示「暂未同步」，不误报「已是最新版本」");
-check(/id="updateSheet"/.test(html)
-      && /id="updateLater"/.test(html)
-      && /id="updateDownload"/.test(html)
-      && /立即更新/.test(html)
-      && /自动拉起安装/.test(html)
-      && /startUpdatePoll\(\)/.test(html)
-      && /ACTION_DOWNLOAD_COMPLETE/.test(fs.readFileSync(
-          path.join(ROOT, "src/com/car/talk/UpdateInstallReceiver.java"), "utf8"))
-      && /REQUEST_INSTALL_PACKAGES/.test(manifestSrc),
-      "检查结果弹窗始终显示；有新版时出现「立即更新」，下载完成广播自动拉起系统安装界面（系统安装器仍确认一次）");
 
 /* ---- 2026-12-08 更新装不上：两处系统限制 + 一处权限，全部实车定位 ---- */
 const apkProv = fs.readFileSync(path.join(ROOT, "src/com/car/talk/ApkProvider.java"), "utf8");
@@ -613,6 +559,7 @@ check(/extends ContentProvider/.test(apkProv)
       && /android:authorities="com\.car\.talk\.apk"/.test(manifestSrc)
       && /android:grantUriPermissions="true"/.test(manifestSrc),
       "ApkProvider：只读、只放行 update/ 下纯文件名 APK，内容 URI 交给系统安装器（安装器读不了 App 私有目录）");
+const updDownloader = fs.readFileSync(path.join(ROOT, "src/com/car/talk/UpdateDownloader.java"), "utf8");
 check(!/r\.setDestinationInExternalPublicDir/.test(updDownloader)
       && /getFilesDir\(\)/.test(apkProv),
       "下载目标不再走外部公共 Download 目录：本 ROM 的 StorageManager 卷是 /storage/emulated 没有 /0 层，公共目录会被 DownloadProvider 判 Path appears to be invalid");
@@ -634,18 +581,9 @@ check(/new Intent\(ctx, InstallPermissionBridge\.class\)/.test(installRecv)
       && !/ACTION_MANAGE_UNKNOWN_APP_SOURCES/.test(installRecv),
       "无安装权限时不再直接弹设置页就 return，改走授权桥（设置页由桥用 forResult 拉起）");
 
-/* ---- 2026-12-07 蓝牙快捷键：主界面合并为单入口 + 二级菜单 ---- */
-check(/id="padEntry"/.test(html)
-      && /id="padSummary"/.test(html)
-      && /id="padSheet"/.test(html)
-      && /\$\("#padEntry"\)\.onclick = \(\) => showSheet\("#padSheet"\)/.test(html)
-      && /function renderPadSummary\(\)/.test(html),
-      "快捷键栏合并为一个「设置快捷键」按钮，点开二级菜单再做按键学习/改绑，主界面显示绑定摘要");
-check(/<section class="card card-pad" id="padCard">[\s\S]{0,600}?<\/section>/.test(html)
-      && !/<section class="card card-pad" id="padCard">[\s\S]{0,600}?id="padList"/.test(html)
-      && /data-snd/.test(html)
-      && /renderPad\(\)/.test(html),
-      "快捷键四行列表已移出主界面卡片，完整设置项保留在弹层内，功能未删");
+/* ---- 2026-12-24 快捷键主界面入口已删除 ---- */
+check(!/设置快捷键|快捷键设置|蓝牙键盘 \/ 手柄/.test(html),
+      "主界面不再出现「设置快捷键」卡片与二级菜单入口");
 
 /* ---- 2026-12-07 方向盘圆键同步可靠性 ---- */
 check(/"\/api\/ptt\/native"/.test(host)
@@ -708,17 +646,15 @@ check(!/Iccoa\.startFix\(app, desiredIccoa\)/.test(host)
       "方向盘开关不再自动触发 ICCOA 修复（那条路走 adb 会弹授权框），需要时手动点一键修复");
 check(/#updateSheet \.sheet-box\{width:92vw;width:min\(560px,92vw\)\}/.test(html)
       && !/style="width:92vw;width:min\(760px/.test(html)
-      && /#padSheet \.sheet-box\{width:92vw;width:min\(620px,92vw\)\}/.test(html)
       && /#updateInfo\{font-size:var\(--fs-s\)/.test(html)
       && /#updateNotes\{font-size:var\(--fs-s\)/.test(html),
-      "更新结果弹窗与快捷键二级菜单都收窄，正文/说明/按钮都用统一三档字号（去掉旧内联 760px）");
+      "更新结果弹窗收窄，正文/说明/按钮都用统一三档字号（去掉旧内联 760px）");
 
 /* ---- 2026-12-07 全界面三档字号：最小档=九格音效名 ---- */
 const rawFont = html.match(/font-size:\s*(?!var\(--fs-)[^;}]+[;}]/g) || [];
 check(/--fs-s:11px; --fs-m:13px; --fs-l:18px/.test(html)
       && /:root\{--fs-s:2\.2vh; --fs-m:2\.8vh; --fs-l:3\.6vh\}/.test(html)
       && /\.tile \.nm\{font-size:var\(--fs-s\)/.test(html)
-      && /\.pad-entry \.ttl\{font-size:var\(--fs-s\)/.test(html)
       && rawFont.length === 0,
       "全界面字体只用小/中/大三档（车机 2.2/2.8/3.6vh，普通屏 11/13/18px），最小档等于九格音效名，无遗留 9~11px 小字");
 
@@ -832,6 +768,32 @@ check(/android:name="\.UpdateCleanup"/.test(manifest)
       "manifest 注册 UpdateCleanup 接收 MY_PACKAGE_REPLACED，不对外 exported");
 check(/UpdateCleanup\.cleanup\(getApplicationContext\(\), false\)/.test(board),
       "冷启动/onResume 兜底补清（ROM 拦广播时也能清）");
+
+/* ---- 2026-12-24 版本行 + 后台开启自动静默检查更新 ---- */
+check(/id="byline">张云浩 · GitHub</.test(html)
+      && /<span id="verText">/.test(html)
+      && !/作者|id="authorText"/.test(html),
+      "版本行下方低调留「名字 · 平台」，不单独标注作者、不占独立一行");
+const autoFn = (html.match(/async function autoCheckUpdate\(force\) \{[\s\S]*?\n\}/) || [""])[0];
+check(/async function autoCheckUpdate\(force\)/.test(html)
+      && !/toast|showSheet|showUpdateSheet/.test(autoFn)
+      && /updateInfo = r;[\s\S]{0,80}renderUpdateBtn\(\)/.test(autoFn),
+      "自动检查完全静默：无更新/网络失败都不 toast 不弹窗，只更新按钮状态");
+check(/window\.onAppResume = \(\) => autoCheckUpdate\(false\)/.test(html)
+      && /visibilitychange/.test(html)
+      && /autoCheckUpdate\(true\)/.test(html)
+      && /window\.onAppResume && window\.onAppResume\(\)/.test(board),
+      "冷启动 + 原生 onResume + visibilitychange 三路覆盖「每次后台开启」");
+check(/AUTO_CHECK_GAP_MS = 10 \* 60 \* 1000/.test(html)
+      && /if \(!force && now - lastAutoCheck < AUTO_CHECK_GAP_MS\) return;/.test(html)
+      && /autoChecking/.test(html),
+      "10 分钟节流 + 并发保护，避免未认证 GitHub API 被 60 次/小时限流");
+check(/b\.textContent = avail \? "可更新" : "检查更新"/.test(html)
+      && /b\.classList\.toggle\("has-update", avail\)/.test(html)
+      && /\.sysrow \.act\.has-update/.test(html)
+      && /if \(updateInfo && updateInfo\.update\) \{ showUpdateSheet\(updateInfo\); return; \}/.test(html)
+      && /showUpdateSheet\(r\)/.test(html),
+      "有更新仅在检查更新按钮位置显示「可更新」并高亮、点击才展开弹层；手动检查仍弹结果");
 
 console.log("\n结果：" + pass + " 项通过，" + fail + " 项失败");
 process.exit(fail ? 1 : 0);

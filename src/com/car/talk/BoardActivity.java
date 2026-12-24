@@ -418,15 +418,6 @@ public class BoardActivity extends Activity {
                 @Override public void run() { dumpShot(); }
             }, 6500);
         }
-        /* 快捷键音效选择器的实拍入口：冷启动后打开「音效键 1」选择器 */
-        if (test != null && "padpick".equals(test)) {
-            web.postDelayed(new Runnable() {
-                @Override public void run() { evalJs("openPadPick(1);"); }
-            }, 3500);
-            web.postDelayed(new Runnable() {
-                @Override public void run() { dumpShot(); }
-            }, 4800);
-        }
         /* 上传服务 + 二维码的实拍入口：打开管理弹层并真正把服务启起来 */
         if (test != null && "upload".equals(test)) {
             web.postDelayed(new Runnable() {
@@ -569,18 +560,6 @@ public class BoardActivity extends Activity {
         } catch (Exception e) {
             Log.w(TAG, "BALL 预览失败=" + e);
         }
-    }
-
-    /**
-     * App 在前台时按键先到 Activity 窗口。把它同样交给 PadKeys：
-     * 「学习快捷键」是用户在设置卡片上点的，此时按目标键必须能被收下。
-     * overlay 那条路径也走同一个单例，内部按事件时间+键码去重，不会双触发。
-     */
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        try {
-            if (PadKeys.get(this).handle(e)) return true;
-        } catch (Throwable ignore) { }
-        return super.dispatchKeyEvent(e);
     }
 
     /** adb 自检：把 WebView 当前画面存成 PNG，pull 出来看真实渲染（uiautomator 坐标在 density 覆盖下不可信） */
@@ -762,6 +741,13 @@ public class BoardActivity extends Activity {
         FloatBallService.setBallVisible(false);
         if (host != null) host.onHostResume();
         catchupInstall();
+        /* 每次从后台回到前台静默查一次版本更新：无更新无任何提示，
+           有更新由页面把「检查更新」按钮标成「可更新」（2026-12-24） */
+        if (web != null) {
+            try {
+                web.evaluateJavascript("window.onAppResume && window.onAppResume()", null);
+            } catch (Throwable ignored) { }
+        }
     }
 
     @Override protected void onPause() {

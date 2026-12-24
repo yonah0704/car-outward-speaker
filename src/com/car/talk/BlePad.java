@@ -37,7 +37,7 @@ import java.util.UUID;
  *   所以「学习快捷键」永远识别不到。
  *
  * 结论：这颗遥控只能由本 App 自己当 GATT 客户端订阅 0x1812 的 Report 特征，
- * 收到字节自己解析，再喂给 PadKeys（与 BR/EDR 路径共用同一套绑定/学习）。
+ * 收到字节自己解析后打日志；仅作蓝牙按键探测的排障工具，不再参与业务映射。
  *
  * 实车踩过的坑（别回退）：
  *   1. 系统 HidHostService 会占着链路 → 由 App 自己 removeBond + createBond，
