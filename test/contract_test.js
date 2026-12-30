@@ -44,7 +44,7 @@ const stateBlock = html.slice(html.indexOf("function renderState"), html.indexOf
 const used = new Set();
 (stateBlock.match(/\bst\.[a-zA-Z_]+/g) || []).forEach(s => used.add(s.slice(3)));
 
-const stateFn = host.slice(host.indexOf("private JSONObject stateJson"), host.indexOf("// 整段播放"));
+const stateFn = host.slice(host.indexOf("private JSONObject stateJson"), host.indexOf("private JSONObject doPlay"));
 const provided = new Set();
 (stateFn.match(/o\.put\("([a-zA-Z_]+)"/g) || []).forEach(s => provided.add(s.match(/"([a-zA-Z_]+)"/)[1]));
 
@@ -55,6 +55,7 @@ check(lack.length === 0, "renderState 读的字段原生都给了",
 /* ---------- 3. 嵌套对象字段（settings / avas / upload / last_run） ---------- */
 const nested = [
   ["settings", ["ball", "autostart", "theme", "mode"]],
+  ["vs", ["enabled", "start_id", "stop_id", "ignition", "running", "gear", "gears"]],
   ["avas", ["suppressed"]],
   ["upload", ["on", "url", "port", "count", "qr", "reason"]],
   ["last_run", ["label", "checksum", "ms"]],
@@ -64,6 +65,46 @@ nested.forEach(([obj, keys]) => {
                             && !stateFn.includes('"' + k + '"'));
   check(bad.length === 0, "state." + obj + " 字段齐全", bad.length ? "缺: " + bad.join(",") : keys.join("/"));
 });
+
+/* ---------- 3b. 车辆音效：页面 DOM / 接口 / 原生键名一致 ---------- */
+["vsOpen","vsToggle","vsStartName","vsStopName","vsStartPick","vsStopPick","vsSheet","vsSheetStatus"].forEach(id => {
+  check(html.includes('id="' + id + '"'), "页面包含车辆音效元素 #" + id);
+});
+check(/function openPick\(index\)/.test(html) && /function openPickVs\(kind\)/.test(html),
+  "九格空槽位 openPick 与车辆音效 openPickVs 都存在");
+check(/#vsSheet/.test(html) && /\.vsbigbtn\{/.test(html) && /\.vsbigtoggle\{/.test(html),
+  "车辆音效设置弹层使用大按钮/大开关样式");
+check(/openPickVs\("start"\)/.test(html) && /openPickVs\("stop"\)/.test(html),
+  "车辆音效选择按钮走 openPickVs(start/stop)");
+check(/vs_start_id/.test(html) && /vs_stop_id/.test(html) && /vs_enabled/.test(html),
+  "页面提交 vs_enabled / vs_start_id / vs_stop_id");
+check(host.includes('K_ENABLED') && host.includes('K_START_ID') && host.includes('K_STOP_ID'),
+  "TalkHost 读同一组车辆音效键名");
+const vsMon = fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8");
+check(/id="libManage"[^>]*>[^<]*音效管理<\/button><button[^>]*id="vsOpen"/.test(html),
+  "车辆音效入口按钮紧挨音效管理（音效库卡片标题栏）");
+/* 档位音效：5 个档位各自独立开关 + 绑定，页面/原生键名一致 */
+check(/vsGearList/.test(html) && /renderGearSounds/.test(html) && /data-gear-toggle/.test(html),
+  "车辆音效弹层包含档位音效列表与独立开关");
+check(/vs_gear_/.test(html) && /_on/.test(html) && /_id/.test(html),
+  "页面提交 vs_gear_<档位>_on / _id");
+check(/data-gear-loop/.test(html) && /_loop/.test(html) && /循环播放/.test(html),
+  "R 档包含独立的循环播放开关");
+check(/K_GEAR_LOOP_SUFFIX/.test(vsMon) && /gearLoopKey/.test(vsMon) && /gearLoopKey/.test(host),
+  "R 档循环开关键名 vs_gear_r_loop");
+check(/LOOP_R_START/.test(host) && /LOOP_R_STOP/.test(host) && /rLoopRunning/.test(host) && /isRLoopRunning/.test(host),
+  "TalkHost 实现 R 档循环与通道锁定");
+check(/startLoopWave/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/QnxClient.java"), "utf8"))
+      && /stopLoopWave/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/QnxClient.java"), "utf8")),
+  "QnxClient 支持循环启动与立即停止");
+check(/isRLoopRunning/.test(fs.readFileSync(path.join(ROOT, "src/com/car/talk/BallTalk.java"), "utf8")),
+  "R 档循环期间 PTT 被拦截");
+check(/GearStateMachine/.test(host) && /GearStateMachine/.test(
+  fs.readFileSync(path.join(ROOT, "src/com/car/talk/VehicleSoundMonitor.java"), "utf8")),
+  "档位状态机接入监视器与播放");
+check(/VehicleSoundService/.test(manifest), "Manifest 注册 VehicleSoundService");
+check(/VehicleSoundService\.sync/.test(board) && /VehicleSoundService/.test(board),
+  "BoardActivity 接入车辆音效前台服务");
 
 /* ---------- 4. 槽位数量三方一致（页面 / 数据层 / 状态数组长度） ---------- */
 const libSrc = fs.readFileSync(path.join(ROOT, "src/com/car/talk/SoundLib.java"), "utf8");

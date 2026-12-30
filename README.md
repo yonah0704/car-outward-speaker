@@ -77,6 +77,7 @@
 | 悬浮球 | 前台自动隐藏、退到后台才显示；点击开 App，长按喊话，可拖动吸边 |
 | 一键兼容 | Binder 双通道接管语音键：短按放行原车语音助手，长按吞键起喊，零 ADB、重启免授权 |
 | 状态可见 | 松手监视、ADB 授权等关键状态在界面实时显示，离线时主动预警 |
+| 车辆音效 | 点火自动播放启动音效、熄火播放关闭音效；P/R/N/D/M 档位音效各自独立开关；R 档支持独立循环播放开关（详见 [docs/vehicle-sound.md](docs/vehicle-sound.md)） |
 
 ## 系统架构
 
@@ -178,6 +179,15 @@ adb install -r out/cartalk.apk
 ```
 
 ## 更新日志
+
+### feature/ignition-sounds（车辆音效，进行中）
+- **点火 / 熄火自动音效**：通过 GWM 私有 `adapterservice` 只读 `power_mode` / `engine_state` / `driving_ready_state`，稳定 `ON_IGNITED` 播启动音效、`POWER_OFF` 播关闭音效；冷启动 `FIRST_READ` 补播（pending 标记）。
+- **档位音效 P/R/N/D/M**：`gear_status` 1s 去抖，换挡中间值不触发；每个档位独立绑定音效与独立开关；退出档位立即停止已播的档位音。详见 [docs/vehicle-sound.md](docs/vehicle-sound.md)。
+- **R 档循环播放**：独立「循环播放」开关，与总开关、R 档开关同时开启时才循环；退出 R 档/关开关/改绑定立即停；循环期间锁定通道禁止 PTT 与手动播放；失败每 2s 重试。
+- **设置界面**：「车辆音效」入口移到音效库标题栏「音效管理」旁；设置弹窗改为大按钮/大开关，支持 2736×980 与 1368×490。
+- **低延迟**：车辆音效 QNX 连接常驻复用、启动时后台预载已绑定音效，触发直接起播。
+- **离线测试**：新增 `VehicleSoundCheck`（55 项）、5 份实车 CSV 回放、合同测试（191 项）与桥接测试（10 项）。
+- 实车验证记录见 [docs/vehicle-sound.md](docs/vehicle-sound.md) 第 4 节。
 
 ### v1.2.24
 - **删除「快捷键学习」整条链路**：用户实测行车时外接按键按住说话不如方向盘语音键安全，移除主界面快捷键卡片/二级菜单、按键学习与改绑、九格快捷键徽标，以及原生 `PadKeys` / `PadActions` / `PadKeyCatchView`、相关 API、Activity 收键和悬浮球 1×1 收键窗（连带不再需要输入法焦点让渡与 `PACKAGE_USAGE_STATS` 权限）。方向盘语音键的 Binder 吞键闭环、悬浮球长按喊话保持不变。

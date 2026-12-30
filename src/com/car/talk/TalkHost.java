@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
  * 界面会等它返回。所以除了查状态这种微秒级操作，一律「立刻返回 id，完成后回调」，
  * 绝不在 call() 里建连接、传音频。
  */
-public class TalkHost {
+public class TalkHost implements VehicleSoundMonitor.Listener, VehicleSoundMonitor.BusyQuery {
     public static final String NAME = "CarTalkHost";
     private static final String TAG = "TalkHost";
 
@@ -150,8 +150,9 @@ public class TalkHost {
         selectedId = sel.length() == 0 ? null : sel;
         CURRENT = this;
         /* 悬浮球是系统级窗口，生命周期不跟 Activity 走：每次进程起来按设置恢复，
-           这样只要开关是开的，退到桌面它还在。 */
-        if (sp.getBoolean("ball", true)) applyBall(true);
+           这样只要开关是开的，退到桌面它还在。无界面构造时若 vs_enabled 且没开悬浮球，
+           不要顺手把悬浮球拉起来（用户没要），只有 applyBallOnCreate=false 才跳过。 */
+        if (applyBallOnCreate && sp.getBoolean("ball", true)) applyBall(true);
     }
 
     private final Context app;
@@ -269,6 +270,8 @@ public class TalkHost {
                 int lv = body.optInt("level", WavUtil.volumeLevel);
                 WavUtil.volumeLevel = Math.max(0, Math.min(10, lv));
                 sp.edit().putInt("level", WavUtil.volumeLevel).apply();
+                synchronized (vsPreloaded) { vsPreloaded.clear(); }
+                preloadVehicleSounds();
                 Log.w(TAG, "车外音量 档位=" + WavUtil.volumeLevel
                         + " 线性增益=" + String.format("%.2f", WavUtil.outputGain())
                         + " 软限幅上限=0.98FS（喊话响度已对齐预设口径）");
@@ -499,6 +502,7 @@ public class TalkHost {
         s.put("theme", sp.getString("theme", "mint"));
         s.put("mode", mode);
         o.put("settings", s);
+        o.put("vs", vehicleSoundStateJson());
 
         /* 麦克风系统权限的真实状态。页面原来用 navigator.permissions.query 查，
            WebView 里永远回 prompt（即使 pm grant 已给），会误显示「未授权」。 */
@@ -594,10 +598,358 @@ public class TalkHost {
     // 整段播放（音效库 ▶ / 悬浮球 / 空格）
     // ================================================================
 
+    // ================================================================
+    // 车辆音效（点火启动 / 熄火关闭）：由 VehicleSoundMonitor 在采样线程回调
+    // ================================================================
+
+    private volatile String vsLastResult = "";
+    private volatile String vsLastKind = "";
+    private volatile long vsLastMs = 0L;
+
+    boolean vsEnabled() { return sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false); }
+
+    /** R 档循环音效是否正在循环（锁定通道，PTT/手动播放/其他车辆音效都不抢占）。 */
+    private volatile boolean rLoopRunning = false;
+    private volatile boolean rLoopStop = false;
+    private volatile Thread rLoopThread;
+    private volatile int rLoopCount = 0;
+    private final Object rLoopLock = new Object();
+
+    /** 车辆音效专用 QNX 连接：常驻复用，避免每次触发都重新握手（~1.3s）+ 上传（~2.7s）。 */
+    private QnxClient vsQnx;
+    private final Object vsQnxLock = new Object();
+    /** 已预传到远端（kind → cksum 校验过的 wav 字节长度），绑定变更或预传失败时作废。 */
+    private final java.util.HashMap<String, Integer> vsPreloaded = new java.util.HashMap<String, Integer>();
+    /** 当前正在播的一次性档位音效 kind（退出该档位时立即终止 wave）。 */
+    private volatile String vsPlayingGear = "";
+    /** 退出档位时置为该档位字母，播放线程看到后自行终止 wave（避免跨线程操作同一 QNX 连接）。 */
+    private volatile String vsCancelGear = "";
+
+    public boolean isRLoopRunning() { return rLoopRunning; }
+
+    /** 通道是否正被 PTT / 手动播放 / R 档循环占用。监视器采样线程调用。 */
+    @Override public boolean isChannelBusy() {
+        return !"IDLE".equals(state) || sessionOpen || BallTalk.isLive() || rLoopRunning;
+    }
+
+    @Override public void onVehicleSoundAction(final String actionType, String reason) {
+        if ("LOOP_R_START".equals(actionType)) { startRLoop(); return; }
+        if ("LOOP_R_STOP".equals(actionType)) { stopRLoop(); return; }
+        if ("STOP_GEAR".equals(actionType)) {
+            String g = reason != null && reason.startsWith("gear_") ? reason.substring(5) : "";
+            stopGearSound(g);
+            return;
+        }
+        final String kind;
+        if (VehicleSoundScheduler.PLAY_START.equals(actionType)) kind = "start";
+        else if (VehicleSoundScheduler.PLAY_STOP.equals(actionType)) kind = "stop";
+        else if (VehicleSoundScheduler.PLAY_GEAR.equals(actionType)) {
+            /* reason = "gear_P" / "gear_R" ... */
+            kind = reason != null && reason.startsWith("gear_") ? reason.substring(5) : "";
+        } else kind = "";
+        if (kind.length() == 0) return;
+        /* 回调在监视器采样线程：不能在里面阻塞 QNX 上传，另起线程播。 */
+        new Thread(new Runnable() {
+            @Override public void run() { playVehicleSound(kind); }
+        }, "cartalk-vs-" + kind).start();
+    }
+
+    /** R 档循环开始：后台线程循环播放 vs_gear_r_id；退出 R 档/开关关闭/出错重试都由线程处理。 */
+    private void startRLoop() {
+        /* 若此刻还在播一次性 R 档音效（刚进 R 时的 PLAY_GEAR），先让它停，避免两路 wave 叠着响。 */
+        if ("R".equals(vsPlayingGear)) vsCancelGear = "R";
+        synchronized (rLoopLock) {
+            if (rLoopRunning) return;
+            rLoopRunning = true;
+            rLoopStop = false;
+            rLoopCount = 0;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() { rLoopRun(); }
+        }, "cartalk-r-loop");
+        rLoopThread = t;
+        t.start();
+        Log.w(TAG, "R 档循环 开始");
+    }
+
+    private void rLoopRun() {
+        try {
+            while (!rLoopStop) {
+                if (!rLoopWanted()) break;
+                String id = sp.getString(VehicleSoundMonitor.gearIdKey("R"), "");
+                SoundLib.Sound snd = lib.byId(id);
+                if (snd == null) {
+                    vsLastKind = "R"; vsLastResult = "no_sound"; vsLastMs = System.currentTimeMillis();
+                    Log.w(TAG, "R 档循环：未绑定音效，退出");
+                    break;
+                }
+                byte[] pcm = normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0);
+                byte[] wav = WavUtil.pcmToWav(pcm, RATE);
+                if (QNX.equals(mode)) {
+                    QnxClient q = null;
+                    int pid = -1;
+                    try {
+                        q = new QnxClient();
+                        q.connect();
+                        q.drainInput();
+                        q.upload(wav, QnxClient.loopRemote(), null);
+                        while (!rLoopStop && rLoopWanted()) {
+                            pid = q.startLoopWave(QnxClient.loopRemote());
+                            rLoopCount++;
+                            while (!rLoopStop && rLoopWanted()
+                                    && q.isLoopWaveAlive(pid, 200)) { /* 等这一遍播完 */ }
+                            if (rLoopStop || !rLoopWanted()) break;
+                            /* wave 自然结束：立即开始下一遍，尽量无缝 */
+                        }
+                    } catch (Throwable e) {
+                        Log.w(TAG, "R 档循环异常，2s 后重试: " + e);
+                    } finally {
+                        try { if (q != null && pid > 0) q.stopLoopWave(pid); } catch (Throwable ignore) { }
+                        if (q != null) q.close();
+                    }
+                } else {
+                    /* 演练模式：LocalSpeaker 循环，200ms 检查一次是否该停 */
+                    try {
+                        while (!rLoopStop && rLoopWanted()) {
+                            LocalSpeaker.playOnce(pcm, RATE);
+                            rLoopCount++;
+                        }
+                    } catch (Throwable e) { Log.w(TAG, "R 档循环（演练）异常: " + e); }
+                }
+                if (rLoopStop || !rLoopWanted()) break;
+                /* 失败或中断：保持 R 档且开关仍开时每 2 秒重试 */
+                try { Thread.sleep(2000L); } catch (InterruptedException e) { break; }
+            }
+        } finally {
+            synchronized (rLoopLock) { rLoopRunning = false; }
+            vsLastKind = "R"; vsLastResult = "loop_end"; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "R 档循环 结束 count=" + rLoopCount);
+        }
+    }
+
+    /** 是否仍应继续循环：总开关 + R 档开关 + 循环开关都开，且稳定档位仍是 R。 */
+    private boolean rLoopWanted() {
+        VehicleSoundMonitor m = VehicleSoundMonitor.peek();
+        return sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false)
+                && sp.getBoolean(VehicleSoundMonitor.gearOnKey("R"), false)
+                && sp.getBoolean(VehicleSoundMonitor.gearLoopKey("R"), false)
+                && m != null && "R".equals(m.lastGear());
+    }
+
+    /** 退出 R 档 / 关闭开关 / 服务停止：立即终止循环（线程 200ms 内 kill 掉 wave 并退出）。 */
+    void stopRLoop() {
+        rLoopStop = true;
+        Thread t = rLoopThread;
+        if (t != null) { try { t.join(1500L); } catch (InterruptedException ignore) { } }
+        Log.w(TAG, "R 档循环 停止请求");
+    }
+
+    @Override public void onVehicleState(String ignition, int powerStable, String engineRaw, String readyRaw) {
+        /* 采样线程只更新缓存，stateJson 会读 VehicleSoundMonitor 的 volatile 字段。 */
+    }
+
+    /**
+     * 播放车辆音效。与 doPlay 的区别：
+     *   - 不受「喊话开关」enabled 约束（车辆音效是独立开关 vs_enabled）；
+     *   - 未绑定音效 / 通道忙时静默跳过并记录 vs_last_result，不弹错；
+     *   - 复用同一条 QNX 车外通道与音量归一化；演练模式走 LocalSpeaker。
+     */
+    public String playVehicleSound(String kind) {
+        if (rLoopRunning) {
+            vsLastKind = kind; vsLastResult = "busy"; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "车辆音效 " + kind + " R 档循环中，通道已锁定");
+            return "busy";
+        }
+        String key;
+        if ("start".equals(kind)) key = VehicleSoundMonitor.K_START_ID;
+        else if ("stop".equals(kind)) key = VehicleSoundMonitor.K_STOP_ID;
+        else key = VehicleSoundMonitor.gearIdKey(kind);
+        String id = sp.getString(key, "");
+        SoundLib.Sound snd = lib.byId(id);
+        if (snd == null) {
+            vsLastKind = kind; vsLastResult = "no_sound"; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "车辆音效 " + kind + " 未绑定音效，跳过");
+            return "no_sound";
+        }
+        final boolean isGear = !"start".equals(kind) && !"stop".equals(kind);
+        synchronized (playLock) {
+            if (!"IDLE".equals(state) || sessionOpen || BallTalk.isLive()) {
+                vsLastKind = kind; vsLastResult = "busy"; vsLastMs = System.currentTimeMillis();
+                Log.w(TAG, "车辆音效 " + kind + " 通道忙，放弃");
+                return "busy";
+            }
+            long t0 = System.currentTimeMillis();
+            String result = "ok";
+            byte[] pcm = normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0);
+            byte[] wav = WavUtil.pcmToWav(pcm, RATE);
+            state = "MUTE_PREP";
+            if (isGear) { vsPlayingGear = kind; vsCancelGear = ""; }
+            try {
+                if (QNX.equals(mode)) {
+                    synchronized (vsQnxLock) {
+                        syncVsPreload(kind, wav);
+                        QnxClient q = vsQnxLocked();
+                        if (!vsPreloaded.containsKey(kind)) {
+                            q.upload(wav, QnxClient.vsRemote(kind), null);
+                            vsPreloaded.put(kind, wav.length);
+                        }
+                        state = "TALK_MUTED";
+                        state = "MUTE_APPLY";
+                        state = "PLAYING";
+                        int pid = q.startLoopWave(QnxClient.vsRemote(kind));
+                        /* 等这一遍播完；退出档位时 vsCancelGear 置位，提前终止并 kill 掉 PID */
+                        while (q.isLoopWaveAlive(pid, 200)) {
+                            if (isGear && kind.equals(vsCancelGear)) break;
+                        }
+                        try { q.stopLoopWave(pid); } catch (Throwable ignore) { }
+                    }
+                } else {
+                    state = "TALK_MUTED";
+                    state = "MUTE_APPLY";
+                    state = "PLAYING";
+                    LocalSpeaker.playOnce(pcm, RATE);
+                }
+                state = "RESTORING";
+            } catch (Throwable e) {
+                synchronized (vsPreloaded) { vsPreloaded.remove(kind); }
+                vsQnxClose();
+                result = "error:" + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
+                Log.w(TAG, "车辆音效 " + kind + " 播放失败: " + result);
+            } finally {
+                state = "IDLE";
+                triggerCount++;
+                lastMode = "vs_" + kind;
+                lastLabel = snd.name;
+                if (isGear) vsPlayingGear = "";
+            }
+            lastMs = System.currentTimeMillis() - t0;
+            vsLastKind = kind; vsLastResult = result; vsLastMs = System.currentTimeMillis();
+            Log.w(TAG, "车辆音效 " + kind + " 结果=" + result + " 音效=" + snd.name + " 耗时=" + lastMs + "ms");
+            return result;
+        }
+    }
+
+    /** 退出档位时通知播放线程终止正在播的一次性档位音效（线程轮询 200ms 内生效）。 */
+    private void stopGearSound(String gear) {
+        if (gear == null || gear.length() == 0) return;
+        if (!gear.equals(vsPlayingGear)) return;
+        vsCancelGear = gear;
+        Log.w(TAG, "车辆音效 退出 " + gear + " 档，停止正在播放的档位音效");
+    }
+
+    // ---------------- 车辆音效 QNX 连接常驻 & 预载 ----------------
+    private QnxClient vsQnxLocked() throws Exception {
+        synchronized (vsQnxLock) {
+            if (vsQnx != null) {
+                try {
+                    if (vsQnx.isConnected()) return vsQnx;
+                } catch (Throwable ignore) { }
+                vsQnxClose();
+            }
+            QnxClient q = new QnxClient();
+            q.connect();
+            q.drainInput();
+            vsQnx = q;
+            return q;
+        }
+    }
+
+    private void vsQnxClose() {
+        synchronized (vsQnxLock) {
+            if (vsQnx != null) { try { vsQnx.close(); } catch (Throwable ignore) { } vsQnx = null; }
+        }
+    }
+
+    /**
+     * 预载已绑定的车辆音效到 QNX（后台线程，不阻塞触发）。
+     * 绑定变化或总开关打开时调用；触发时若已预载则直接起播，延迟从 ~3s 降到 ~50ms。
+     */
+    void preloadVehicleSounds() {
+        synchronized (vsQnxLock) {
+            if (vsPreloading) { vsPreloadAgain = true; return; }
+            vsPreloading = true;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    do {
+                        vsPreloadAgain = false;
+                        if (!QNX.equals(mode)) break;
+                        String[] kinds = {"start", "stop", "P", "R", "N", "D", "M"};
+                        for (String kind : kinds) {
+                            String key = "start".equals(kind) ? VehicleSoundMonitor.K_START_ID
+                                    : "stop".equals(kind) ? VehicleSoundMonitor.K_STOP_ID
+                                    : VehicleSoundMonitor.gearIdKey(kind);
+                            String id = sp.getString(key, "");
+                            SoundLib.Sound snd = lib.byId(id);
+                            if (snd == null) continue;
+                            byte[] pcm = normalize(snd.pcm, WavUtil.volumeLevel / 10.0, 1.0);
+                            byte[] wav = WavUtil.pcmToWav(pcm, RATE);
+                            synchronized (vsQnxLock) {
+                                if (vsPreloaded.containsKey(kind) && vsPreloaded.get(kind) == wav.length) continue;
+                                /* 播放中不抢连接：等状态空闲再传（下一轮或触发时现传兜底） */
+                                if (!"IDLE".equals(state) || rLoopRunning) continue;
+                                QnxClient q = vsQnxLocked();
+                                q.upload(wav, QnxClient.vsRemote(kind), null);
+                                vsPreloaded.put(kind, wav.length);
+                            }
+                            Log.w(TAG, "车辆音效预载完成 " + kind + " " + wav.length + "B");
+                        }
+                    } while (vsPreloadAgain);
+                } catch (Throwable t) {
+                    Log.w(TAG, "车辆音效预载失败（触发时会现传）: " + t);
+                    vsQnxClose();
+                } finally {
+                    synchronized (vsQnxLock) { vsPreloading = false; }
+                }
+            }
+        }, "cartalk-vs-preload").start();
+    }
+    private volatile boolean vsPreloading = false;
+    private volatile boolean vsPreloadAgain = false;
+
+    /** 同步校验预载：若 wav 长度变了（改绑定/改音量）就作废旧预载并在触发路径现传。 */
+    private void syncVsPreload(String kind, byte[] wav) {
+        Integer cached = vsPreloaded.get(kind);
+        if (cached == null || cached != wav.length) vsPreloaded.remove(kind);
+    }
+
+    private JSONObject vehicleSoundStateJson() throws Exception {
+        JSONObject o = new JSONObject();
+        VehicleSoundMonitor m = VehicleSoundMonitor.peek();
+        o.put("enabled", sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false));
+        o.put("start_id", sp.getString(VehicleSoundMonitor.K_START_ID, ""));
+        o.put("stop_id", sp.getString(VehicleSoundMonitor.K_STOP_ID, ""));
+        o.put("running", m != null && m.isRunning());
+        o.put("ignition", m == null ? "" : m.lastIgnition());
+        o.put("power_stable", m == null ? PowerStateMachine.UNKNOWN : m.lastPowerStable());
+        o.put("pending", m != null ? m.pending() : sp.getBoolean(VehicleSoundMonitor.K_PENDING, false));
+        o.put("last_kind", vsLastKind);
+        o.put("last_result", vsLastResult);
+        o.put("last_ms", vsLastMs);
+        o.put("gear", m == null ? "" : m.lastGear());
+        o.put("gear_raw", m == null ? "" : m.lastGearRaw());
+        JSONObject gears = new JSONObject();
+        for (String g : GearStateMachine.GEARS) {
+            JSONObject go = new JSONObject();
+            go.put("id", sp.getString(VehicleSoundMonitor.gearIdKey(g), ""));
+            go.put("on", sp.getBoolean(VehicleSoundMonitor.gearOnKey(g), false));
+            if ("R".equals(g)) go.put("loop", sp.getBoolean(VehicleSoundMonitor.gearLoopKey(g), false));
+            gears.put(g, go);
+        }
+        o.put("gears", gears);
+        o.put("loop_running", rLoopRunning);
+        o.put("loop_count", rLoopCount);
+        return o;
+    }
+
+
     private JSONObject doPlay(String content) throws Exception {
         if (!enabled) return errObj("喊话音效已关闭");
+        if (rLoopRunning) return errObj("R 档循环音效播放中，退出 R 档后再手动播放");
 
         synchronized (playLock) {
+            if (rLoopRunning) return errObj("R 档循环音效播放中，退出 R 档后再手动播放");
             if (!"IDLE".equals(state)) return errObj("上一次喊话尚未恢复现场");
 
             byte[] wav, pcm;
@@ -768,6 +1120,7 @@ public class TalkHost {
 
     private JSONObject doSessionStart() throws Exception {
         if (!enabled) return errObj("喊话音效已关闭");
+        if (rLoopRunning) return errObj("R 档循环音效播放中，退出 R 档后再按住说话");
         if (sessionOpen) return errObj("已有一个喊话会话在进行");
 
         state = "MUTE_PREP";
@@ -1035,6 +1388,13 @@ public class TalkHost {
     // 设置 / 导入
     // ================================================================
 
+    private static boolean vsHasGearChange(JSONObject body) {
+        for (String g : GearStateMachine.GEARS) {
+            if (body.has(VehicleSoundMonitor.gearIdKey(g))) return true;
+        }
+        return false;
+    }
+
     private JSONObject doSettings(JSONObject body) throws Exception {
         SharedPreferences.Editor e = sp.edit();
         /* ICCOA 不再随开关自动翻转，见下方 vrkey 分支说明 */
@@ -1056,7 +1416,38 @@ public class TalkHost {
         if (body.has("theme")) e.putString("theme", body.optString("theme"));
         if (body.has("nr")) { e.putBoolean("nr", body.optBoolean("nr")); StreamDsp.NR_ON = body.optBoolean("nr"); }
         if (body.has("vb")) { e.putBoolean("vb", body.optBoolean("vb")); StreamDsp.VB_ON = body.optBoolean("vb"); }
+        boolean vsChanged = false;
+        boolean vsNow = sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false);
+        if (body.has(VehicleSoundMonitor.K_ENABLED)) {
+            vsNow = body.optBoolean(VehicleSoundMonitor.K_ENABLED);
+            e.putBoolean(VehicleSoundMonitor.K_ENABLED, vsNow);
+            vsChanged = true;
+        }
+        if (body.has(VehicleSoundMonitor.K_START_ID)) {
+            String id = body.optString(VehicleSoundMonitor.K_START_ID, "");
+            e.putString(VehicleSoundMonitor.K_START_ID, lib.byId(id) == null ? "" : id);
+        }
+        if (body.has(VehicleSoundMonitor.K_STOP_ID)) {
+            String id = body.optString(VehicleSoundMonitor.K_STOP_ID, "");
+            e.putString(VehicleSoundMonitor.K_STOP_ID, lib.byId(id) == null ? "" : id);
+        }
+        for (String g : GearStateMachine.GEARS) {
+            String idKey = VehicleSoundMonitor.gearIdKey(g);
+            String onKey = VehicleSoundMonitor.gearOnKey(g);
+            if (body.has(idKey)) {
+                String id = body.optString(idKey, "");
+                e.putString(idKey, lib.byId(id) == null ? "" : id);
+            }
+            if (body.has(onKey)) e.putBoolean(onKey, body.optBoolean(onKey));
+            String loopKey = VehicleSoundMonitor.gearLoopKey(g);
+            if (body.has(loopKey)) e.putBoolean(loopKey, body.optBoolean(loopKey));
+        }
         e.apply();
+        if (vsChanged) VehicleSoundService.sync(app, vsNow);
+        if (body.has(VehicleSoundMonitor.K_START_ID) || body.has(VehicleSoundMonitor.K_STOP_ID) || vsHasGearChange(body)) {
+            synchronized (vsPreloaded) { vsPreloaded.clear(); }
+            preloadVehicleSounds();
+        }
 
         if (body.has("mode")) {
             String next = body.optString("mode");
@@ -1556,5 +1947,6 @@ public class TalkHost {
         LiveTalk s = live;
         live = null;
         if (s != null) { try { s.stop(); } catch (Exception ignore) {} }
+        vsQnxClose();
     }
 }

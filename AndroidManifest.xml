@@ -81,6 +81,12 @@
             android:name=".FloatBallService"
             android:exported="false" />
 
+        <!-- 车辆音效：开机后由 BootReceiver 在 vs_enabled=true 时拉起，进程内常驻监视器，
+             点火/熄火时经车外通道播报绑定的音效；与悬浮球自启相互独立。 -->
+        <service
+            android:name=".VehicleSoundService"
+            android:exported="false" />
+
         <!-- 开机自启：仅在设置里打开「开机自启」后，开机 1.5s 起系统悬浮球；不拉起界面 -->
         <receiver
             android:name=".BootReceiver"

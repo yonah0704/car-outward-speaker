@@ -126,6 +126,12 @@ final class BallTalk {
             l.onTalkState(false, "喊话音效已关闭");
             return null;
         }
+        /* R 档循环播放期间锁定通道：不允许 PTT 抢占（悬浮球/方向盘/页面都走这里或原生守卫）。 */
+        TalkHost cur = TalkHost.CURRENT;
+        if (cur != null && cur.isRLoopRunning()) {
+            l.onTalkState(false, "R 档循环音效播放中，退出 R 档后再按住说话");
+            return null;
+        }
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             l.onTalkState(false, "缺少麦克风权限");

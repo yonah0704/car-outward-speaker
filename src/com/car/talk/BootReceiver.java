@@ -34,6 +34,19 @@ public class BootReceiver extends BroadcastReceiver {
         AdbGuard.ensureAdbOn(ctx);
 
         SharedPreferences sp = ctx.getSharedPreferences("cartalk", Context.MODE_PRIVATE);
+        /* 车辆音效：与悬浮球自启相互独立。vs_enabled 开着就拉起车辆音效前台服务，
+           由它启动进程级监视器并在 FIRST_READ 后补播启动音效（方案 A+C）。 */
+        if (sp.getBoolean(VehicleSoundMonitor.K_ENABLED, false)) {
+            try {
+                Intent vs = new Intent(ctx, VehicleSoundService.class);
+                vs.putExtra("from_boot", true);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(vs);
+                else ctx.startService(vs);
+                Log.w(TAG, "开机自启：已启动车辆音效服务（from_boot=true）");
+            } catch (Throwable t) {
+                Log.w(TAG, "开机启动车辆音效服务失败: " + t);
+            }
+        }
         if (!sp.getBoolean("autostart", false)) {
             Log.w(TAG, "开机自启未开启，跳过");
             return;
